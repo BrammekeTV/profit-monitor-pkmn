@@ -2800,6 +2800,89 @@
       .summary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .stat { flex-direction: column; gap: 2px; }
     }
+
+    /* ═══ Mobile (phones) ═══
+       Everything below only applies up to 760px wide, so the desktop layout is
+       untouched. One column: header, then the entry form (folded into a single
+       bar until it is opened), then the active view. */
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: minmax(0, 1fr); padding: 0 12px 32px; }
+      .topbar { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { grid-row: 2; position: static; max-height: none; overflow: visible; padding: 0; margin: 0; }
+      .main { grid-row: 3; }
+
+      /* Header: title and its buttons stay on one line; the tab pill gives way. */
+      .brand { flex-wrap: nowrap; width: 100%; }
+      .topbar-title { font-size: 22px; }
+      .topbar-tab { min-width: 0; flex: 0 1 auto; }
+      .brand .theme-toggle, .brand .archive-toggle { flex-shrink: 0; }
+      .summary-row { width: 100%; }
+
+      /* Workspace tabs on the first row, the tab actions full width below. */
+      .workspace-bar { height: auto; flex-wrap: wrap; row-gap: 4px; padding: 3px 3px 3px 10px; }
+      .workspace-label { line-height: 30px; }
+      .tab-list { flex: 1 1 0; height: 30px; }
+      .tab-actions { width: 100%; margin-left: -7px; width: calc(100% + 7px); border-left: 0; border-top: 1px solid var(--border); padding: 3px 0 0; height: auto; }
+      .tab-actions .inline-btn { height: 30px; min-height: 30px; }
+
+      /* View switch wraps instead of running off screen. */
+      .view-toggle-bar { height: auto; flex-wrap: wrap; }
+      .view-toggle-btn { flex: 1 1 auto; height: 30px; padding: 0 10px; }
+
+      /* Entry form: a tappable bar that opens the form. */
+      .side-panel-primary .form-title { cursor: pointer; user-select: none; justify-content: space-between; border-bottom: 0; padding-bottom: 10px; font-size: 16px; }
+      .side-panel-primary .form-title::after {
+        content: '+';
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 26px; border-radius: 7px;
+        background: var(--accent); color: var(--on-accent);
+        font-size: 18px; font-weight: 500; line-height: 1;
+      }
+      .sidebar.form-open .side-panel-primary .form-title { border-bottom: 1px solid var(--border); }
+      .sidebar.form-open .side-panel-primary .form-title::after { content: '−'; background: var(--bg-muted); color: var(--text2); }
+      .sidebar:not(.form-open) .side-panel-primary .entry-form { display: none; }
+
+      /* Section headers: search full width, filters wrap underneath. */
+      .section-header { align-items: flex-start; }
+      .section-controls { width: 100%; }
+      .section-controls .search-input, #profitView .search-input { flex: 1 1 100%; width: 100%; }
+      .period-row { flex-wrap: wrap; }
+
+      /* Transactions: each row becomes a small card. Type, amount, date and
+         actions on the first line, the full description underneath. */
+      #transactionsContent .table-wrap { overflow-x: visible; }
+      #transactionsContent thead tr { display: flex; flex-wrap: wrap; }
+      #transactionsContent thead th:last-child { display: none; }
+      #transactionsContent tbody tr {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px 10px;
+        padding: 8px 10px;
+      }
+      #transactionsContent tbody td { padding: 0; }
+      #transactionsContent tbody td:nth-child(3) { text-align: right; }
+      #transactionsContent tbody td.desc-cell { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+      #transactionsContent tbody td.empty { grid-column: 1 / -1; padding: 12px 0; }
+      #transactionsContent .desc-layout { align-items: flex-start; }
+      #transactionsContent .desc-text { flex-basis: 100%; overflow-wrap: anywhere; }
+      #transactionsContent .edit-btn, #transactionsContent .delete-btn { width: 32px; height: 32px; }
+
+      /* Analyse: KPI cards two by two. */
+      .analyse-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .analyse-kpi-row > :first-child { grid-column: 1 / -1; }
+      .analyse-kpi-row .kpi-value { font-size: 20px; }
+      .trade-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+      /* Wide tables keep scrolling sideways, with the first column pinned. */
+      #profitView .table-wrap th:first-child,
+      #profitView .table-wrap td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+      #profitView tbody tr.is-graded td:first-child { background: var(--graded-bg); }
+
+      /* Inputs at 16px, so iOS does not zoom in when one is focused. */
+      .form-input, .form-select, .form-textarea, .trade-input, .search-input, .date-range-input,
+      .set-name-input { font-size: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -7193,6 +7276,10 @@ function startEdit(transaction) {
   syncGradePreview();
   document.querySelector('.sidebar').scrollTop = 0;
   showMessage(formMsg);
+  if (PHONE_LAYOUT.matches) {
+    setEntryFormOpen(true);
+    document.querySelector('.sidebar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function cancelEdit() {
@@ -7216,6 +7303,41 @@ function cancelEdit() {
 }
 
 document.getElementById('cancelEditBtn').addEventListener('click', cancelEdit);
+
+// Phone layout (see the "Mobile" CSS block): the entry form is folded into its
+// title bar above the views until it is tapped. On wider screens none of this
+// has any effect.
+const PHONE_LAYOUT = window.matchMedia('(max-width: 760px)');
+const entryFormTitle = document.getElementById('formTitle');
+
+function setEntryFormOpen(open) {
+  document.querySelector('.sidebar').classList.toggle('form-open', open);
+  if (PHONE_LAYOUT.matches) entryFormTitle.setAttribute('aria-expanded', String(open));
+}
+
+function syncEntryFormToggle() {
+  if (PHONE_LAYOUT.matches) {
+    entryFormTitle.setAttribute('role', 'button');
+    entryFormTitle.setAttribute('tabindex', '0');
+    entryFormTitle.setAttribute('aria-expanded', String(document.querySelector('.sidebar').classList.contains('form-open')));
+  } else {
+    entryFormTitle.removeAttribute('role');
+    entryFormTitle.removeAttribute('tabindex');
+    entryFormTitle.removeAttribute('aria-expanded');
+  }
+}
+
+entryFormTitle.addEventListener('click', () => {
+  if (!PHONE_LAYOUT.matches) return;
+  setEntryFormOpen(!document.querySelector('.sidebar').classList.contains('form-open'));
+});
+entryFormTitle.addEventListener('keydown', event => {
+  if (!PHONE_LAYOUT.matches || (event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault();
+  entryFormTitle.click();
+});
+PHONE_LAYOUT.addEventListener('change', syncEntryFormToggle);
+syncEntryFormToggle();
 
 document.getElementById('clearBtn').addEventListener('click', () => {
   if (!confirm('Alle tabs, transacties en trades wissen? Dit kan niet ongedaan worden gemaakt.')) return;
