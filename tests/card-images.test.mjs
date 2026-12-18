@@ -80,7 +80,8 @@ test('card image choices: auto, user pick, none, reset and monthly reminder', ()
 test('number helpers', () => {
   assert.deepEqual(numberVariants('014'), ['014', '14']);
   assert.deepEqual(numberVariants('7'), ['7', '007']);
-  assert.deepEqual(numberVariants('TG05'), ['TG05']);
+  assert.deepEqual(numberVariants('TG05'), ['TG05', 'TG5', 'TG005']);
+  assert.deepEqual(numberVariants('GG4'), ['GG4', 'GG04', 'GG004']);
   assert.ok(sameCardNumber('014', '14'));
   assert.ok(sameCardNumber('TG05', 'tg5'));
   assert.ok(!sameCardNumber('125', '126'));
@@ -370,4 +371,63 @@ test('own image → database image once one exists', async () => {
   assert.equal(kept.cardImages['uxie lv.55 (30c la 43)'].keepOwn, true);
   assert.deepEqual(getOwnCardImages(kept).map(item => item.key), ['scyther (clv 006)']);
   assert.equal(ensureAppState(JSON.parse(JSON.stringify(kept))).cardImages['uxie lv.55 (30c la 43)'].keepOwn, true);
+});
+
+test('promos, galleries and Limitless codes learned from the 2026-12 picks', async () => {
+  const table = {
+    aliases: { SWSH: 'swshp', SM: 'smp' },
+    tcgdex: [
+      { lang: 'en', cards: 307, id: 'swshp', code: '', name: 'SWSH Black Star Promos' },
+      { lang: 'en', cards: 248, id: 'smp', code: 'SMP', name: 'SM Black Star Promos' },
+      { lang: 'en', cards: 186, id: 'swsh9', code: 'BRS', name: 'Brilliant Stars' },
+      { lang: 'en', cards: 30, id: 'swsh9tg', code: 'BRS:TG', name: 'Brilliant Stars Trainer Gallery' },
+      { lang: 'en', cards: 160, id: 'swsh12.5', code: 'CRZ', name: 'Crown Zenith' },
+      { lang: 'en', cards: 70, id: 'swsh12.5gg', code: 'CRZ:GG', name: 'Crown Zenith Galarian Gallery' },
+    ],
+    pokemontcg: [],
+  };
+  const cards = {
+    'en/swshp-SWSH198': { id: 'swshp-SWSH198', localId: 'SWSH198', name: 'Pikachu V', image: `${T}/en/swsh/swshp/SWSH198`, set: { id: 'swshp', name: 'SWSH Black Star Promos' } },
+    'en/smp-SM212': { id: 'smp-SM212', localId: 'SM212', name: 'Gyarados-GX', image: `${T}/en/sm/smp/SM212`, set: { id: 'smp', name: 'SM Black Star Promos' } },
+    'en/swsh9tg-TG03': { id: 'swsh9tg-TG03', localId: 'TG03', name: 'Octillery', image: `${T}/en/swsh/swsh9tg/TG03`, set: { id: 'swsh9tg', name: 'Brilliant Stars Trainer Gallery' } },
+    // Galarian Gallery card without a TCGdex image → Limitless, number without the zero.
+    'en/swsh12.5gg-GG04': { id: 'swsh12.5gg-GG04', localId: 'GG04', name: 'Oricorio', set: { id: 'swsh12.5gg', name: 'Crown Zenith Galarian Gallery' } },
+  };
+  const loadable = new Set([
+    ...Object.values(cards).filter(card => card.image).map(card => `${card.image}/low.webp`),
+    `${L}/tpci/SP/SP_282_R_EN_SM.png`,
+    `${L}/tpci/CRZ/CRZ_GG4_R_EN_SM.png`,
+  ]);
+  const resolver = createCardImageResolver({
+    loadSetTable: async () => table,
+    probeImage: async url => loadable.has(url),
+    fetchImpl: async url => {
+      const [, , lang, kind, id] = new URL(url).pathname.split('/');
+      const card = kind === 'cards' && id ? cards[`${lang}/${decodeURIComponent(id)}`] : null;
+      if (card) return { ok: true, status: 200, json: async () => card };
+      return id ? { ok: false, status: 404, json: async () => ({}) } : { ok: true, status: 200, json: async () => [] };
+    },
+  });
+  const found = async name => (await resolver.resolve(name)).match;
+  assert.equal((await found('Pikachu V (SWSH 198)')).id, 'swshp-SWSH198');
+  assert.equal((await found('Gyarados GX (SM 212)')).id, 'smp-SM212');
+  assert.equal((await found('Octillery (BRS TG03)')).id, 'swsh9tg-TG03');
+  assert.equal(cardImageUrl((await found('Oricorio (CRZ GG04)')).image), `${L}/tpci/CRZ/CRZ_GG4_R_EN_SM.png`);
+  // SWSH promo TCGdex doesn't have: Limitless files it under SP.
+  assert.equal(cardImageUrl((await found('Galarian Articuno (SWSH 282)')).image), `${L}/tpci/SP/SP_282_R_EN_SM.png`);
+});
+
+test('the 2026-12 picks are built in and no longer count as own picks', () => {
+  const picks = {
+    'galarian articuno (swsh 282)': 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/SP/SP_282_R_EN.png',
+    'raikou (30c viv 50)': 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/30C/30C_CC27_R_EN_LG.png',
+    "lt. surge's bargain (m1l 090) (korean)": 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/M1L/M1L_90_R_JP',
+  };
+  let state = ensureAppState(null);
+  for (const [key, image] of Object.entries(picks)) {
+    assert.equal(getCardImage(state, key).image, image);
+    state = setCardImage(state, key, CARD_IMAGES[key], 'user');
+  }
+  assert.deepEqual(getCustomCardPicks(state), {});
+  assert.equal(getCardImage(state, "Lt. Surge's Bargain (m1L 090) (Korean)").category, 'Trainer');
 });
