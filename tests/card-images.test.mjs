@@ -431,3 +431,13 @@ test('the 2026-12 picks are built in and no longer count as own picks', () => {
   assert.deepEqual(getCustomCardPicks(state), {});
   assert.equal(getCardImage(state, "Lt. Surge's Bargain (m1L 090) (Korean)").category, 'Trainer');
 });
+
+test('built-in picks: every entry is usable under its own key', () => {
+  for (const [key, entry] of Object.entries(CARD_IMAGES)) {
+    assert.equal(cardImageKey(key), key);
+    const found = getCardImage(ensureAppState(null), key);
+    assert.equal(found?.builtIn, true, key);
+    assert.equal(found.image, entry.image);
+    assert.equal(found.category, entry.category);
+  }
+});
