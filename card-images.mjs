@@ -48,7 +48,7 @@ function simplify(value = '') {
     .replace(/[^a-z0-9]+/g, '');
 }
 
-// "014" → ["014", "14"], "7" → ["7", "007"], "TG05" → ["TG05"]
+// "014" → ["014", "14"], "7" → ["7", "007"], "TG3" → ["TG3", "TG03", "TG003"]
 export function numberVariants(number = '') {
   const value = String(number).trim();
   if (!value) return [];
@@ -57,7 +57,22 @@ export function numberVariants(number = '') {
     const plain = String(Number.parseInt(value, 10));
     variants.push(plain, plain.padStart(3, '0'));
   }
+  const prefixed = /^([A-Za-z]+)(\d+)$/.exec(value);
+  if (prefixed) {
+    const [, letters, digits] = prefixed;
+    const plain = String(Number.parseInt(digits, 10));
+    variants.push(`${letters}${plain}`, `${letters}${plain.padStart(2, '0')}`, `${letters}${plain.padStart(3, '0')}`);
+  }
   return [...new Set(variants)];
+}
+
+// Promo sets number their cards with the set's prefix: swshp has "SWSH282",
+// smp "SM212", xyp "XY183", dpp "DP39".
+function promoNumberVariants(setId, number) {
+  if (!/^[a-z]+p$/.test(setId) || !/^\d+$/.test(String(number))) return [];
+  const prefix = setId.slice(0, -1).toUpperCase();
+  const plain = String(Number.parseInt(number, 10));
+  return [`${prefix}${plain}`, `${prefix}${plain.padStart(2, '0')}`, `${prefix}${plain.padStart(3, '0')}`];
 }
 
 export function sameCardNumber(left, right) {
@@ -197,7 +212,7 @@ export function createCardImageResolver({
 
   // The card as TCGdex knows it, image or not (image: '' when it has none).
   async function fetchTcgdexCard(lang, setId, number) {
-    for (const variant of numberVariants(number)) {
+    for (const variant of [...new Set([...numberVariants(number), ...promoNumberVariants(setId, number)])]) {
       const card = await getJson(`/${lang}/cards/${encodeURIComponent(`${setId}-${variant}`)}`);
       if (card) return toCandidate(card, lang, setId, { allowNoImage: true });
     }
@@ -252,7 +267,16 @@ export function createCardImageResolver({
     // ones under tpc/ with plain numbers. Japanese codes have lowercase
     // letters (sm9b, m1L) or are only known as Asian sets.
     const isJapanese = /[a-z]/.test(setCode) || (sets.asia.length > 0 && !sets.en.length && !sets.pokemontcg.length);
-    const english = { dir: 'tpci', suffix: 'EN', codes: [setCode.toUpperCase()], numbers: [/^\d+$/.test(number) ? plain.padStart(3, '0') : number.toUpperCase()] };
+    // Limitless files SWSH promos under "SP"; gallery numbers have no leading
+    // zero ("BRS_TG3", "CRZ_GG4").
+    const LIMITLESS_EN_CODES = { SWSH: 'SP' };
+    const unpadded = number.toUpperCase().replace(/^([A-Z]+)0+(\d)/, '$1$2');
+    const english = {
+      dir: 'tpci',
+      suffix: 'EN',
+      codes: [LIMITLESS_EN_CODES[setCode.toUpperCase()], setCode.toUpperCase()].filter(Boolean),
+      numbers: /^\d+$/.test(number) ? [plain.padStart(3, '0'), plain] : [unpadded, number.toUpperCase()],
+    };
     const japanese = {
       dir: 'tpc',
       suffix: 'JP',
@@ -306,7 +330,14 @@ export function createCardImageResolver({
     const rejected = [];
     const noImage = [];
     const skipSetNames = [];
-    for (const set of [...sets.en, ...sets.asia]) {
+    // Trainer Gallery, Galarian Gallery, Shiny Vault…: "BRS TG03" lives in
+    // TCGdex's separate set with code "BRS:TG".
+    const prefix = /^([A-Za-z]+)\d+$/.exec(number)?.[1]?.toUpperCase();
+    const gallery = prefix
+      ? (table?.tcgdex || []).filter(set => set.lang === 'en' && set.cards !== 0
+        && String(set.code).toUpperCase() === `${String(reference.setCode).toUpperCase()}:${prefix}`)
+      : [];
+    for (const set of [...gallery, ...sets.en, ...sets.asia]) {
       const card = await fetchTcgdexCard(set.lang, set.id, number);
       if (!card) continue;
       // Japanese/Chinese names can't be compared with the description.

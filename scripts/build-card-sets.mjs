@@ -19,6 +19,10 @@ const ALIASES = {
   EC1: 'E1',      // Base Expansion Pack (Japanese e-Card)
   XY5t: 'XY5b',   // Tidal Storm
   XY5g: 'XY5a',   // Gaia Volcano
+  SWSH: 'swshp',  // SWSH Black Star Promos
+  SM: 'smp',      // SM Black Star Promos
+  XYPR: 'xyp',    // XY Black Star Promos
+  DPPR: 'dpp',    // DP Black Star Promos
 };
 // Languages TCGdex serves for Asian sets, in order of preference.
 const ASIA_LANGS = ['ja', 'zh-tw', 'zh-cn', 'ko', 'th', 'id'];
