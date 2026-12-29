@@ -371,3 +371,13 @@ test('own image → database image once one exists', async () => {
   assert.deepEqual(getOwnCardImages(kept).map(item => item.key), ['scyther (clv 006)']);
   assert.equal(ensureAppState(JSON.parse(JSON.stringify(kept))).cardImages['uxie lv.55 (30c la 43)'].keepOwn, true);
 });
+
+test('built-in picks: every entry is usable under its own key', () => {
+  for (const [key, entry] of Object.entries(CARD_IMAGES)) {
+    assert.equal(cardImageKey(key), key);
+    const found = getCardImage(ensureAppState(null), key);
+    assert.equal(found?.builtIn, true, key);
+    assert.equal(found.image, entry.image);
+    assert.equal(found.category, entry.category);
+  }
+});
