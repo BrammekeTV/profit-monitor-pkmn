@@ -11,6 +11,7 @@
 //   PUID / PGID    when started as root: owner of the data files, and the
 //                  user the server drops to                (Docker image: 99 / 100, Unraid's nobody:users)
 //   AUTH_USER / AUTH_PASSWORD   optional HTTP basic auth for the whole app
+//   BACKGROUND     0 = no automatic price and mail checks       (default 1)
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -18,6 +19,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { applyOperation, createInventoryService } from './server/inventory-service.mjs';
+import { createOutlook } from './server/outlook.mjs';
+import { createPrices } from './server/prices.mjs';
+import { createCardNames } from './server/card-names.mjs';
+import { createV2Api } from './server/v2-api.mjs';
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number.parseInt(process.env.PORT || '8080', 10);
@@ -25,6 +31,10 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(APP_DIR, 'data-s
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const STATE_FILE = path.join(DATA_DIR, 'profit-monitor.json');
 const IMAGE_DIR = path.join(DATA_DIR, 'images');
+const INVENTORY_FILE = path.join(DATA_DIR, 'inventory.json');
+const BACKGROUND = process.env.BACKGROUND !== '0';
+const MAIL_INTERVAL_MS = 5 * 60 * 1000;
+const PRICE_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const BACKUP_KEEP = Math.max(1, Number.parseInt(process.env.BACKUP_KEEP || '30', 10) || 30);
 const MAX_BODY_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -39,8 +49,8 @@ const AUTH_PASSWORD = process.env.AUTH_PASSWORD || '';
 
 // Only these paths are served; everything else in the image (server code,
 // tests, Flask files) stays private.
-const STATIC_FILES = new Set(['/index.html', '/profit-monitor-core.mjs', '/card-images.mjs']);
-const STATIC_DIRS = ['/assets/', '/data/'];
+const STATIC_FILES = new Set(['/index.html', '/profit-monitor-core.mjs', '/card-images.mjs', '/result-core.mjs', '/inventory-core.mjs', '/grading-core.mjs']);
+const STATIC_DIRS = ['/assets/', '/data/', '/v2/'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -86,8 +96,9 @@ function loadStateFile() {
   }
 }
 
+let writes = 0;
 async function writeAtomic(file, contents) {
-  const tmp = `${file}.tmp-${process.pid}`;
+  const tmp = `${file}.tmp-${process.pid}-${writes += 1}`;
   const handle = await fsp.open(tmp, 'w');
   try {
     await handle.writeFile(contents);
@@ -104,16 +115,16 @@ function localDay(date = new Date()) {
 }
 
 // One backup per day: the first save of a day copies the previous version.
-async function backupPreviousVersion() {
-  if (!fs.existsSync(STATE_FILE)) return;
+async function backupPreviousVersion(source = STATE_FILE, prefix = 'profit-monitor') {
+  if (!fs.existsSync(source)) return;
   await fsp.mkdir(BACKUP_DIR, { recursive: true });
-  const target = path.join(BACKUP_DIR, `profit-monitor-${localDay()}.json`);
+  const target = path.join(BACKUP_DIR, `${prefix}-${localDay()}.json`);
   if (!fs.existsSync(target)) {
-    await fsp.copyFile(STATE_FILE, target);
+    await fsp.copyFile(source, target);
     log(`Backup written: ${target}`);
   }
   const backups = (await fsp.readdir(BACKUP_DIR))
-    .filter(name => /^profit-monitor-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+    .filter(name => name.startsWith(`${prefix}-`) && /-\d{4}-\d{2}-\d{2}\.json$/.test(name))
     .sort();
   for (const name of backups.slice(0, Math.max(0, backups.length - BACKUP_KEEP))) {
     await fsp.unlink(path.join(BACKUP_DIR, name)).catch(() => {});
@@ -131,9 +142,17 @@ async function cleanupImages({ force = false } = {}) {
   } catch {
     return;
   }
-  const used = JSON.stringify(current.state ?? {});
-  for (const name of names) {
-    if (!IMAGE_ID_PATTERN.test(name) || used.includes(name)) continue;
+  let used = JSON.stringify(current.state ?? {});
+  let unused = names.filter(name => IMAGE_ID_PATTERN.test(name) && !used.includes(name));
+  if (!unused.length) return;
+  // A backup that is put back needs its photos too.
+  for (const name of await fsp.readdir(BACKUP_DIR).catch(() => [])) {
+    if (!unused.length) return;
+    if (!name.includes('profit-monitor')) continue;
+    used = await fsp.readFile(path.join(BACKUP_DIR, name), 'utf8').catch(() => '');
+    unused = unused.filter(image => !used.includes(image));
+  }
+  for (const name of unused) {
     const file = path.join(IMAGE_DIR, name);
     try {
       const stat = await fsp.stat(file);
@@ -219,21 +238,81 @@ async function handleImages(req, res, pathname) {
   sendJson(res, 404, { error: 'Not found' });
 }
 
-function saveState(state, baseRevision, force) {
-  const job = writeChain.then(async () => {
-    if (!force && baseRevision !== current.revision) {
-      return { conflict: true, ...current };
-    }
-    await backupPreviousVersion();
-    const next = { revision: current.revision + 1, updatedAt: new Date().toISOString(), state };
-    await writeAtomic(STATE_FILE, JSON.stringify(next));
-    current = next;
-    cleanupImages().catch(() => {});
-    return { conflict: false, revision: next.revision, updatedAt: next.updatedAt };
-  });
+// Changes the server made itself (booked orders), by revision. A browser that
+// saves an older copy has not seen them yet; they are then applied to its copy
+// instead of raising a conflict or getting lost.
+const operations = new Map();
+
+// `own` are saves of this same browser, which its copy already contains.
+function missedOperations(since, own = []) {
+  const missed = [];
+  let complete = true;
+  for (let revision = since + 1; revision <= current.revision; revision += 1) {
+    if (own.includes(revision)) continue;
+    if (operations.has(revision)) missed.push(operations.get(revision));
+    else complete = false; // someone else's save
+  }
+  return { complete, missed };
+}
+
+function enqueueWrite(task) {
+  const job = writeChain.then(task);
   writeChain = job.catch(() => {});
   return job;
 }
+
+async function writeState(state) {
+  await backupPreviousVersion();
+  const next = { revision: current.revision + 1, updatedAt: new Date().toISOString(), state };
+  await writeAtomic(STATE_FILE, JSON.stringify(next));
+  current = next;
+  cleanupImages().catch(() => {});
+}
+
+async function saveState({ state, baseRevision, force, forceSince, own, rebook }) {
+  const ownSaves = Array.isArray(own) ? own : [];
+  const before = current.state;
+  const result = await enqueueWrite(async () => {
+    const since = force ? forceSince : baseRevision;
+    const behind = Number.isInteger(since) && since >= 0 && since < current.revision;
+    const { complete, missed } = behind ? missedOperations(since, ownSaves) : { complete: baseRevision === current.revision, missed: [] };
+    if (!force && !complete) return { conflict: true, ...current };
+    const merged = missed.length > 0;
+    await writeState(missed.reduce(applyOperation, state));
+    return { conflict: false, saved: current.revision, revision: current.revision, updatedAt: current.updatedAt, ...(merged ? { merged, state: current.state } : {}) };
+  });
+  // An older copy took the place of this one: sales of booked orders come back.
+  if (!result.conflict && (force || rebook) && await bookings.rebook(before)) {
+    return { ...result, merged: true, revision: current.revision, updatedAt: current.updatedAt, state: current.state };
+  }
+  return result;
+}
+
+const workspace = {
+  get: () => current.state,
+  apply: operation => enqueueWrite(async () => {
+    await writeState(applyOperation(current.state, operation));
+    operations.set(current.revision, operation);
+  }),
+};
+
+let bookings = { rebook: async () => false };
+
+// Before a restore: a copy of how it was, so that a wrong file is no disaster.
+async function keepCurrent() {
+  await fsp.mkdir(BACKUP_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  for (const source of [STATE_FILE, INVENTORY_FILE]) {
+    if (fs.existsSync(source)) await fsp.copyFile(source, path.join(BACKUP_DIR, `voor-herstel-${stamp}-${path.basename(source)}`));
+  }
+}
+
+const backups = {
+  state: () => current.state,
+  keep: keepCurrent,
+  // Pages with an older version get a conflict instead of undoing the restore.
+  restore: state => enqueueWrite(async () => { operations.clear(); await writeState(state); }),
+};
 
 // ── http helpers ─────────────────────────────────────────────────────
 
@@ -290,7 +369,9 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(400).end();
     return;
   }
-  const allowed = STATIC_FILES.has(urlPath) || STATIC_DIRS.some(dir => urlPath.startsWith(dir));
+  // Nothing that points elsewhere, also when it was sent encoded (..%2f).
+  const plain = !urlPath.includes('\\') && path.posix.normalize(urlPath) === urlPath;
+  const allowed = plain && (STATIC_FILES.has(urlPath) || STATIC_DIRS.some(dir => urlPath.startsWith(dir)));
   const filePath = path.join(APP_DIR, urlPath);
   if (!allowed || urlPath.includes('\0') || !filePath.startsWith(APP_DIR + path.sep)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
@@ -315,16 +396,55 @@ async function serveStatic(req, res, pathname) {
   }
 }
 
+async function readJson(req) {
+  const body = await readBody(req);
+  try {
+    return body ? JSON.parse(body) : {};
+  } catch {
+    throw Object.assign(new Error('Invalid JSON'), { status: 400 });
+  }
+}
+
+// Another website open in the same browser must not be able to change data here.
+function isCrossSite(req) {
+  if (req.method === 'GET' || req.method === 'HEAD') return false;
+  if (req.headers['sec-fetch-site'] === 'cross-site') return true;
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try {
+    return new URL(origin).host !== (req.headers['x-forwarded-host'] || req.headers.host);
+  } catch {
+    return true;
+  }
+}
+
+let api = null;
+
 async function handle(req, res) {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
 
   if (pathname === '/api/health') {
     sendJson(res, 200, { ok: true, revision: current.revision, updatedAt: current.updatedAt });
     return;
   }
 
+  if (pathname === '/api/import/stock') {
+    await api.importStock(req, res);
+    return;
+  }
+
   if (!isAuthorized(req)) {
     res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Profit Monitor", charset="UTF-8"' }).end('Login required');
+    return;
+  }
+
+  if (pathname.startsWith('/api/') && isCrossSite(req)) {
+    sendJson(res, 403, { error: 'Cross-site request refused' });
+    return;
+  }
+
+  if (pathname.startsWith('/api/v2/')) {
+    await api.handle(req, res, pathname, searchParams);
     return;
   }
 
@@ -345,7 +465,7 @@ async function handle(req, res) {
         sendJson(res, 400, { error: 'Body must be { state: {...}, baseRevision: n }' });
         return;
       }
-      const result = await saveState(body.state, body.baseRevision, body.force === true);
+      const result = await saveState({ ...body, force: body.force === true });
       if (result.conflict) {
         sendJson(res, 409, { error: 'conflict', revision: result.revision, updatedAt: result.updatedAt, state: result.state });
         return;
@@ -401,14 +521,40 @@ function prepareDataDir() {
   fs.accessSync(DATA_DIR, fs.constants.W_OK);
 }
 
+function startServices() {
+  const prices = createPrices({ dir: path.join(DATA_DIR, 'cardmarket'), log, writeAtomic });
+  const service = createInventoryService({
+    file: INVENTORY_FILE, writeAtomic, workspace, prices, log, fullNames: BACKGROUND ? createCardNames({}) : null,
+    backup: () => backupPreviousVersion(INVENTORY_FILE, 'inventory'),
+  });
+  const outlook = createOutlook({ file: path.join(DATA_DIR, 'mail.json'), writeAtomic, log, onMail: service.receive });
+  bookings = service;
+  api = createV2Api({ backups, service, prices, outlook, readJson, sendJson });
+
+  const updatePrices = async () => {
+    await prices.refresh();
+    await service.daily();
+    await service.completeNames();
+  };
+  const repeat = (task, ms) => setInterval(() => task().catch(error => log(error.message)), ms).unref();
+  prices.load().then(() => {
+    if (!BACKGROUND) return;
+    updatePrices().catch(error => log(error.message));
+    outlook.sync().catch(error => log(error.message));
+    repeat(updatePrices, PRICE_INTERVAL_MS);
+    repeat(outlook.sync, MAIL_INTERVAL_MS);
+  });
+}
+
 export function startServer({ port = PORT } = {}) {
   prepareDataDir();
   loadStateFile();
+  startServices();
   cleanupImages({ force: true }).catch(() => {});
   const server = http.createServer((req, res) => {
     handle(req, res).catch(error => {
-      log('Request failed:', error);
-      if (!res.headersSent) sendJson(res, 500, { error: 'Server error' });
+      if (!error.status) log('Request failed:', error);
+      if (!res.headersSent) sendJson(res, error.status || 500, { error: error.status ? error.message : 'Server error' });
       else res.end();
     });
   });

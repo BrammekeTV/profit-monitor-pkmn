@@ -17,7 +17,7 @@ import {
   snoozeCardPicksReminder,
 } from '../profit-monitor-core.mjs';
 import { cardImageUrl, createCardImageResolver, findSets, namesMatch, numberVariants, sameCardNumber } from '../card-images.mjs';
-import { CARD_IMAGES, getCardFinish, setCardImageCategory } from '../profit-monitor-core.mjs';
+import { CARD_IMAGES, cardLanguage, getCardFinish, normalizeLanguage, setCardImageCategory, withLanguage } from '../profit-monitor-core.mjs';
 
 const SERVER_IMG = 'img-0f8fad5b-d9cb-469f-a165-70867728950e.webp';
 
@@ -440,4 +440,30 @@ test('built-in picks: every entry is usable under its own key', () => {
     assert.equal(found.image, entry.image);
     assert.equal(found.category, entry.category);
   }
+});
+
+test('card languages: names, tags, set codes and the picture of the right language', async () => {
+  for (const [written, language] of [['简体中文', 'S-Chinese'], ['Traditional Chinese', 'T-Chinese'], ['Koreaans', 'Korean'], ['Chinees (traditioneel)', 'T-Chinese'], ['Thai', 'Thai'], ['NM', '']]) assert.equal(normalizeLanguage(written), language, written);
+  for (const [name, language] of [['Cubone (CBB3C 04)', 'S-Chinese'], ['Cleffa (SV-P/CS 026)', 'S-Chinese'], ['Mew (CS1.5C 012)', 'S-Chinese'], ['Pikachu (sv8a 001) (Chinese)', 'T-Chinese'], ['Steelix (m1L 073) (Korean)', 'Korean'], ['Gengar ex (30C 154)', ''], ['Pikachu (CSV1C 1) (Chinees)', 'S-Chinese']]) assert.equal(cardLanguage(name), language, name);
+  assert.equal(withLanguage('2x Pikachu (sv8a 001)\nMew (CBB3C 01)\nAbra (MEW 63) #123456789', 'T-Chinese'), '2x Pikachu (sv8a 001) (T-Chinese)\nMew (CBB3C 01)\nAbra (MEW 63) (T-Chinese) #123456789');
+  assert.equal(parseCardReference('Mew (CS1.5C 012)').setCode, 'CS1.5C');
+
+  const asked = [];
+  const cards = {
+    'zh-tw/M1L-087': { id: 'M1L-087', localId: '087', name: '超級沙奈朵ex', image: `${T}/zh-tw/M/M1L/087` },
+    'ja/M1L-087': { id: 'M1L-087', localId: '087', name: 'メガサーナイトex', image: `${T}/ja/M/M1L/087` },
+  };
+  const fetchImpl = async url => {
+    const path = decodeURIComponent(new URL(url).pathname.replace('/v2/', '')).replace('/cards/', '/');
+    asked.push(path);
+    return cards[path] ? { ok: true, status: 200, json: async () => cards[path] } : { ok: false, status: 404, json: async () => ({}) };
+  };
+  const resolver = createCardImageResolver({ fetchImpl, storage: memoryStorage(), probeImage: async url => url.startsWith(T), loadSetTable: async () => TABLE });
+  assert.equal((await resolver.resolve('Mega Gardevoir ex (m1L 087) (T-Chinese)')).match.lang, 'zh-tw');
+  // No Korean card in the database: the Japanese one has the same number and picture.
+  assert.equal((await resolver.resolve('Mega Gardevoir ex (m1L 087) (Korean)')).match.lang, 'ja');
+  // A simplified Chinese card never gets a card from another language.
+  asked.length = 0;
+  assert.equal((await resolver.resolve('Cubone (CBB3C 04)')).status, 'none');
+  assert.ok(asked.every(path => path.startsWith('zh-cn/')));
 });

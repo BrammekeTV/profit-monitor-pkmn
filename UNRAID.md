@@ -46,8 +46,8 @@ data per web address, so the new address on your server cannot see it
 automatically. Move it over with an export:
 
 1. Open the app where you use it now: <https://brammeketv.github.io/profit-monitor-pkmn/>
-2. In the right sidebar, click **JSON exporteren**.
-3. Keep the downloaded `profit-monitor-export….json` file at hand for step 5.
+2. In the right sidebar, click **Back-up downloaden**.
+3. Keep the downloaded `profit-monitor-….json` file at hand for step 5.
 
 Do this on the device and browser that has your most recent data.
 
@@ -104,14 +104,14 @@ like other Unraid containers. You don't need to set them.
   or `http://tower.local:8080`).
 
 At the bottom of the right sidebar it should now say
-**“Data staat op de server”**. If it says *“Data wordt lokaal opgeslagen in uw
+**“Data staat op de server”**. If it says *“Data wordt lokaal opgeslagen in je
 browser”*, the page is not talking to the container. See *Troubleshooting*.
 
 ## Step 5 – Import your data
 
-1. In the app on your server, right sidebar → **.xlsm / .xlsx / .json importeren**.
+1. In the app on your server, right sidebar → **Spreadsheet of back-up inlezen**.
 2. Pick the JSON file from step 2.
-3. Confirm *“Huidige workspace vervangen door deze JSON-back-up?”* with **OK**.
+3. Confirm the question to replace your data with **OK**.
 4. All your tabs, archived tabs, transactions, trades and set names are restored.
 
 Check that everything is there. From now on, use the server address on every
@@ -145,7 +145,7 @@ A red bar means the server cannot be reached. The app keeps retrying every
   30; change this with the `BACKUP_KEEP` variable.
 - The **Appdata Backup** plugin (Community Applications) also picks up this
   folder if you use it.
-- **JSON exporteren** in the app still works for an extra manual backup.
+- **Back-up downloaden** in the app still works for an extra manual backup.
   It contains all data, but not the photo files themselves. Those are in the
   `images` folder, which the Appdata Backup plugin includes.
 - Photos you remove from a transaction are deleted from `images` after a day.
@@ -163,7 +163,7 @@ A red bar means the server cannot be reached. The app keeps retrying every
 3. **Start** the container and reload the app in your browser.
 
 (Alternative without the terminal: open the backup file in the app with
-**.json importeren**.)
+**Spreadsheet of back-up inlezen**.)
 
 ### Updating
 When new changes are merged into `main`, GitHub builds a new image. On Unraid:
@@ -192,7 +192,7 @@ through the VPN.
 
 ## Troubleshooting
 
-**The sidebar says “Data wordt lokaal opgeslagen in uw browser”.**
+**The sidebar says “Data wordt lokaal opgeslagen in je browser”.**
 You opened the GitHub Pages site or a saved HTML file, not the container. Use
 `http://YOUR-UNRAID-IP:8080`.
 
@@ -229,7 +229,7 @@ Any machine with Docker:
 docker compose up -d        # uses docker-compose.yml in this repository
 ```
 
-Or without Docker, with Node 20 or newer:
+Or without Docker, with Node 22 or newer:
 
 ```sh
 DATA_DIR=./data-store node server.mjs   # then open http://localhost:8080

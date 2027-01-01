@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Profit Monitor — Pokémon</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2746,7 +2747,7 @@
     .trade-side-header { padding: 8px 10px 2px; font-size: 13px; }
     .trade-items-head { padding: 4px 14px 0; font-size: 11px; }
     .trade-items { gap: 4px; padding: 4px 8px; }
-    .trade-items-head, .trade-item-row { grid-template-columns: minmax(0, 1fr) 52px 100px 28px; gap: 4px; }
+    .trade-items-head, .trade-item-row { grid-template-columns: minmax(0, 1fr) 56px 124px 28px; gap: 4px; }
     .trade-item-row { padding: 4px; border-radius: 7px; }
     .trade-item-remove { width: 28px; height: 28px; font-size: 15px; }
     .trade-add-btn { margin: 0 8px; min-height: 26px; font-size: 12px; }
@@ -2845,23 +2846,25 @@
       /* Section headers: search full width, filters wrap underneath. */
       .section-header { align-items: flex-start; }
       .section-controls { width: 100%; }
-      .section-controls .search-input, #profitView .search-input { flex: 1 1 100%; width: 100%; }
+      .section-controls .search-input { flex: 1 1 100%; width: 100%; }
       .period-row { flex-wrap: wrap; }
 
       /* Transactions: each row becomes a small card. Type, amount, date and
          actions on the first line, the full description underneath. */
       #transactionsContent .table-wrap { overflow-x: visible; }
       #transactionsContent thead tr { display: flex; flex-wrap: wrap; }
-      #transactionsContent thead th:last-child { display: none; }
+      #transactionsContent thead th:nth-last-child(-n+2) { display: none; }
+      #transactionsContent tbody td.kind-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       #transactionsContent tbody tr {
         display: grid;
-        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        grid-template-columns: auto auto minmax(0, 1fr) auto auto;
         align-items: center;
         gap: 6px 10px;
         padding: 8px 10px;
       }
       #transactionsContent tbody td { padding: 0; }
-      #transactionsContent tbody td:nth-child(3) { text-align: right; }
+      #transactionsContent tbody :is(td.num, .order-cell) { display: none; }
+      #transactionsContent tfoot { display: block; padding: 8px 10px; }
       #transactionsContent tbody td.desc-cell { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
       #transactionsContent tbody td.empty { grid-column: 1 / -1; padding: 12px 0; }
       #transactionsContent .desc-layout { align-items: flex-start; }
@@ -2875,17 +2878,34 @@
       .trade-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
       /* Wide tables keep scrolling sideways, with the first column pinned. */
-      #profitView .table-wrap th:first-child,
-      #profitView .table-wrap td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-      #profitView tbody tr.is-graded td:first-child { background: var(--graded-bg); }
 
       /* Inputs at 16px, so iOS does not zoom in when one is focused. */
       .form-input, .form-select, .form-textarea, .trade-input, .search-input, .date-range-input,
       .set-name-input { font-size: 16px; }
     }
   </style>
+  <link rel="stylesheet" href="v2/v2.css">
 </head>
 <body>
+<nav class="side-nav" aria-label="Weergave">
+  <div class="side-nav-title"><img src="assets/icon.svg" alt="" width="26" height="26">Profit Monitor</div>
+  <button class="view-toggle-btn" data-v2="overview" data-needs-server><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/></svg><span>Overzicht</span></button>
+  <button class="view-toggle-btn" data-v2="stock" data-needs-server><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg><span>Voorraad</span></button>
+  <button class="view-toggle-btn" data-v2="orders" data-needs-server><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l2 5v13H4V8zM4 8h16M9 12h6"/></svg><span>Orders</span><span class="nav-badge" id="navOrders"></span></button>
+  <button class="view-toggle-btn" data-v2="grading" data-needs-server><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6zM6 8h12M10 5.5h4"/><path d="m12 11 1.2 2.3 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z"/></svg><span>Grading</span></button>
+  <div class="side-nav-group" data-needs-server>Administratie</div>
+  <button class="view-toggle-btn" data-v2="result"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M9 20V4M14 20v-7M19 20V8"/></svg><span>Resultaat</span></button>
+  <button class="view-toggle-btn" data-v2="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span>Transacties</span></button>
+  <button class="view-toggle-btn" data-v2="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8"/></svg><span>Trades</span></button>
+  <button class="view-toggle-btn" data-v2="connections" data-needs-server><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Instellingen</span></button>
+  <div class="side-nav-foot"><button class="theme-toggle" id="settingsBtn" type="button" aria-haspopup="dialog" aria-label="Instellingen: importeren en back-up" title="Instellingen: importeren en back-up">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button><button class="theme-toggle" id="themeToggleBtn" type="button" aria-label="Donkere modus" title="Donkere modus">
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button></div>
+</nav>
+
 
 <div class="layout">
 
@@ -2893,19 +2913,15 @@
   <header class="topbar">
     <div class="topbar-row">
       <div class="brand">
-        <span class="topbar-title">Profit Monitor</span>
+        <h1 class="topbar-title" id="pageTitle">Transacties</h1>
         <button class="archive-toggle" id="archiveToggleBtn" type="button" aria-haspopup="dialog" aria-label="Gearchiveerde tabs" title="Gearchiveerde tabs">
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2 3h16v4H2zM3.5 7v10h13V7M8 10.5h4" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
           <span class="archive-count" id="archiveCount" hidden>0</span>
         </button>
+        <nav class="page-tabs" id="pageTabs" aria-label="Onderdelen van deze pagina" hidden></nav>
         <span class="topbar-tab" id="activeTabName"></span>
-        <button class="theme-toggle" id="settingsBtn" type="button" aria-haspopup="dialog" aria-label="Instellingen: importeren en back-up" title="Instellingen: importeren en back-up">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        <button class="theme-toggle" id="themeToggleBtn" type="button" aria-label="Donkere modus" title="Donkere modus">
-          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-        </button>
+        
+        
       </div>
       <div class="summary-row" aria-label="Totalen">
         <div class="stat">
@@ -2917,7 +2933,7 @@
           <span class="stat-value negative" id="totalBought">—</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Winst/Verlies</span>
+          <span class="stat-label" title="Alles wat binnenkwam min alles wat eruit ging, ook voor kaarten die je nog hebt">Saldo</span>
           <span class="stat-value neutral" id="profit">—</span>
         </div>
         <div class="stat">
@@ -2926,6 +2942,7 @@
         </div>
       </div>
     </div>
+
 
     <div class="workspace-bar">
       <span class="workspace-label">Tabs</span>
@@ -2941,14 +2958,6 @@
     <div class="form-msg panel-message" id="tabMsg"></div>
     <div class="sync-banner" id="syncBanner" role="status" hidden></div>
 
-    <!-- View toggle -->
-    <nav class="view-toggle-bar" aria-label="Weergave">
-      <button class="view-toggle-btn active" id="viewTransactions">Transacties</button>
-      <button class="view-toggle-btn" id="viewProfit">Winst per kaart</button>
-      <button class="view-toggle-btn" id="viewAnalyse">Analyse</button>
-      <button class="view-toggle-btn" id="viewTrades">Trades</button>
-      <button class="view-toggle-btn" id="viewTradesAnalyse">Trades – Analyse</button>
-    </nav>
   </header>
 
   <!-- main table -->
@@ -2956,6 +2965,7 @@
     <div class="setnames-reminder" id="setNamesReminder" hidden></div>
     <div class="setnames-reminder" id="cardPicksReminder" hidden></div>
     <div class="setnames-reminder" id="ownImageUpdates" hidden></div>
+    <div id="v2View" class="v2" style="display:none"></div>
     <!-- Transactions view -->
     <div id="transactionsView">
       <div class="section-header">
@@ -2968,7 +2978,7 @@
             type="text"
             class="search-input"
             id="searchInput"
-            placeholder="Zoek beschrijving…"
+            placeholder="Zoek beschrijving" title="Sneltoets: /"
             autocomplete="off"
           />
           <div class="filter-bar">
@@ -2979,7 +2989,8 @@
             <button class="filter-btn graded-toggle" id="gradedFilterBtn" type="button" aria-pressed="false" title="Toon alleen gegradeerde kaarten">Gegradeerd<span class="filter-count" id="gradedFilterCount"></span></button>
             <div class="grading-company-bar" id="gradingCompanyBar" role="group" aria-label="Filter op gradingbedrijf"></div>
           </div>
-          <button class="collapse-btn" id="toggleTransactionsSection">Inklappen</button>
+          <select class="form-select" id="categoryFilter" aria-label="Soort"></select>
+          <button class="filter-btn" id="exportTransactionsBtn" type="button">Exporteren</button>
         </div>
       </div>
 
@@ -3007,265 +3018,30 @@
           <table>
             <thead>
               <tr>
-                <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="type">Type</button></th>
-                <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="amount">Bedrag</button></th>
                 <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="date">Datum</button></th>
+                <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="type">Type</button></th>
+                <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="category">Soort</button></th>
                 <th><button type="button" class="sort-btn" data-table="transactions" data-sort-key="description">Beschrijving</button></th>
+                <th class="num"><button type="button" class="sort-btn" data-table="transactions" data-sort-key="quantity">Aantal</button></th>
+                <th class="num"><button type="button" class="sort-btn" data-table="transactions" data-sort-key="amount">Bedrag</button></th>
+                <th>Order</th>
                 <th></th>
               </tr>
             </thead>
             <tbody id="txnBody">
-              <tr><td colspan="5" class="empty">Geen data — voeg transacties toe of importeer een .xlsm bestand.</td></tr>
+              <tr><td colspan="8" class="empty">Geen data — voeg transacties toe of importeer een .xlsm bestand.</td></tr>
             </tbody>
+            <tfoot id="txnFoot"></tfoot>
           </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- Profit per card view -->
-    <div id="profitView" style="display:none;">
-      <div class="section-header">
-        <span class="section-title">Winst per kaart</span>
-        <input
-          type="search"
-          class="search-input"
-          id="profitSearchInput"
-          placeholder="Zoek kaart of Bulk-transactie…"
-          autocomplete="off"
-          aria-label="Zoek in Winst per kaart"
-        />
-      </div>
-
-      <!-- Profit table subsection -->
-      <div class="subsection-header">
-        <span class="subsection-title">Tabel</span>
-        <button class="collapse-btn" id="toggleProfitTable">Inklappen</button>
-      </div>
-      <div id="profitTableContent">
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="displayName">Kaart</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="boughtQty">Gekocht</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="soldQty">Verkocht</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="allocatedBuyCost">Inkoop verkocht</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="soldValue">Omzet</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="realizedProfit">Winst</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="profitMargin">Winstmarge</button></th>
-                <th><button type="button" class="sort-btn" data-table="profit" data-sort-key="remainingQty">Voorraad</button></th>
-              </tr>
-            </thead>
-            <tbody id="profitBody">
-              <tr><td colspan="8" class="empty">Nog geen kaartgegevens beschikbaar.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="subsection-header">
-        <span class="subsection-title">Bulk-transacties</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Type</th>
-              <th>Bedrag</th>
-              <th>Datum</th>
-              <th>Beschrijving</th>
-            </tr>
-          </thead>
-          <tbody id="bulkProfitBody">
-            <tr><td colspan="4" class="empty">Geen Bulk-transacties gevonden.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Profit charts subsection -->
-      <div class="subsection-header" style="margin-top:20px;">
-        <span class="subsection-title">Grafieken</span>
-        <button class="collapse-btn" id="toggleProfitCharts">Inklappen</button>
-      </div>
-      <div id="profitChartsContent">
-        <div class="chart-wrap" id="profitChartWrap" style="display:none;">
-          <div class="chart-title">Top kaarten op gerealiseerde winst</div>
-          <div class="chart-canvas chart-canvas-sm"><canvas id="profitChart"></canvas></div>
-        </div>
-
-        <div class="chart-wrap" id="monthlyChartWrap" style="display:none;">
-          <div class="chart-title">Verkoop, inkoop en winst per maand</div>
-          <div class="chart-canvas chart-canvas-sm"><canvas id="monthlyProfitChart"></canvas></div>
         </div>
       </div>
     </div>
 
     <!-- Analyse view -->
     <div id="analyseView" style="display:none;">
-      <div class="section-header">
-        <span class="section-title">Analyse</span>
-      </div>
-
-      <div class="analyse-kpi-row">
-
-        <!-- Widget: Totale winst (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiTotal">
-          <div class="widget-header">
-            <span class="widget-title">Totale winst</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiTotal" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiTotalProfit">—</div>
-            <div class="kpi-sub" id="kpiTotalSub">alle tijden</div>
-          </div>
-        </div>
-
-        <!-- Widget: Huidige maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiCurrentMonth">
-          <div class="widget-header">
-            <span class="widget-title">Huidige maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiCurrentMonth" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiCurrentMonth">—</div>
-            <div class="kpi-sub" id="kpiCurrentMonthSub"></div>
-          </div>
-        </div>
-
-        <!-- Widget: Verkopen huidige maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiCurrentMonthSales">
-          <div class="widget-header">
-            <span class="widget-title">Verkopen deze maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiCurrentMonthSales" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiCurrentMonthSales">—</div>
-            <div class="kpi-sub" id="kpiCurrentMonthSalesSub"></div>
-          </div>
-        </div>
-
-        <!-- Widget: Inkopen huidige maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiCurrentMonthPurchases">
-          <div class="widget-header">
-            <span class="widget-title">Inkopen deze maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiCurrentMonthPurchases" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiCurrentMonthPurchases">—</div>
-            <div class="kpi-sub" id="kpiCurrentMonthPurchasesSub"></div>
-          </div>
-        </div>
-
-        <!-- Widget: Beste maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiBestMonth">
-          <div class="widget-header">
-            <span class="widget-title">Beste maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiBestMonth" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value positive" id="kpiBestMonth">—</div>
-            <div class="kpi-sub" id="kpiBestMonthLabel"></div>
-          </div>
-        </div>
-
-        <!-- Widget: Gem. per maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiAvgMonth">
-          <div class="widget-header">
-            <span class="widget-title">Gem. per maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiAvgMonth" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiAvgMonth">—</div>
-            <div class="kpi-sub" id="kpiAvgMonthSub"></div>
-          </div>
-        </div>
-
-        <!-- Widget: Groei vs vorige maand (KPI) -->
-        <div class="widget widget-kpi" id="widgetKpiGrowth">
-          <div class="widget-header">
-            <span class="widget-title">Groei vs vorige maand</span>
-            <button class="widget-expand-btn" data-widget="widgetKpiGrowth" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body">
-            <div class="kpi-value neutral" id="kpiGrowth">—</div>
-            <div class="kpi-sub" id="kpiGrowthSub"></div>
-          </div>
-        </div>
-
-      </div><!-- /.analyse-kpi-row -->
-
-      <div class="analyse-widget-grid">
-
-        <!-- Widget: Cumulatieve winst over tijd (chart) -->
-        <div class="widget widget-chart" id="widgetCumulative">
-          <div class="widget-header">
-            <span class="widget-title">Cumulatieve winst over tijd</span>
-            <button class="widget-expand-btn" data-widget="widgetCumulative" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body widget-body-chart">
-            <canvas id="cumulativeChart"></canvas>
-          </div>
-        </div>
-
-        <!-- Widget: Verkoop, inkoop en winst per maand (chart) -->
-        <div class="widget widget-chart" id="widgetMonthly">
-          <div class="widget-header">
-            <span class="widget-title">Verkoop, inkoop en winst per maand</span>
-            <button class="widget-expand-btn" data-widget="widgetMonthly" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body widget-body-chart">
-            <canvas id="monthlyCompareChart"></canvas>
-          </div>
-        </div>
-
-        <!-- Widget: Groei per maand (%) (chart) -->
-        <div class="widget widget-chart" id="widgetGrowthChart">
-          <div class="widget-header">
-            <span class="widget-title">Groei per maand (%)</span>
-            <button class="widget-expand-btn" data-widget="widgetGrowthChart" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body widget-body-chart">
-            <canvas id="growthChart"></canvas>
-          </div>
-        </div>
-
-        <!-- Widget: Overzicht -->
-        <div class="widget widget-info" id="widgetOverview">
-          <div class="widget-header">
-            <span class="widget-title">Overzicht</span>
-            <button class="widget-expand-btn" data-widget="widgetOverview" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body" id="wbOverview">
-            <div class="widget-empty">Laden…</div>
-          </div>
-        </div>
-
-        <!-- Widget: Overschot Cardmarket -->
-        <div class="widget widget-info" id="widgetCMSurplus">
-          <div class="widget-header">
-            <span class="widget-title">Overschot Cardmarket</span>
-            <button class="widget-expand-btn" data-widget="widgetCMSurplus" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body" id="wbCMSurplus">
-            <div class="widget-empty">Laden…</div>
-          </div>
-        </div>
-
-        <div class="widget widget-info" id="widgetAverageCardMargin">
-          <div class="widget-header">
-            <span class="widget-title">Gem. winstpercentage per kaart</span>
-            <button class="widget-expand-btn" data-widget="widgetAverageCardMargin" title="Vergroot">⤢</button>
-          </div>
-          <div class="widget-body" id="wbAverageCardMargin">
-            <div class="widget-empty">Laden…</div>
-          </div>
-        </div>
-
-      </div><!-- /.analyse-widget-grid -->
-
       <div class="widget widget-sets" id="widgetSetSales">
         <div class="widget-header">
-          <span class="widget-title">Best verkopende sets</span>
+          <span class="widget-title">Verkocht per set, in de gekozen tab</span>
           <div class="set-sort" role="group" aria-label="Sorteer sets op">
             <button type="button" class="set-sort-btn active" aria-pressed="true" data-set-sort="soldValue">Omzet</button>
             <button type="button" class="set-sort-btn" aria-pressed="false" data-set-sort="soldQty">Aantal</button>
@@ -3366,9 +3142,10 @@
         <span class="section-title">Trades – Analyse</span>
       </div>
       <div class="trade-analysis-layout">
+        <div class="v2-panel v2-empty" id="tradeAnalysisEmpty" hidden><h2>Nog geen trades</h2><p>Leg bij Trades je eerste ruil vast; hier zie je dan wat ruilen je oplevert.</p></div>
         <div class="trade-analysis-grid" id="tradeAnalysisGrid"></div>
         <div class="chart-wrap" id="tradePerformanceChartWrap" style="display:none;">
-          <div class="chart-title">Trade performance over tijd</div>
+          <div class="chart-title">Opbrengst van je trades door de tijd</div>
           <div class="chart-canvas"><canvas id="tradePerformanceChart"></canvas></div>
         </div>
       </div>
@@ -3425,6 +3202,18 @@
           <span class="image-hint" id="fImagesHint">of plak / sleep een afbeelding hierheen</span>
         </div>
       </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="fCategory">Categorie</label>
+        <select class="form-select" id="fCategory"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="fLanguage">Kaarttaal</label>
+        <select class="form-select" id="fLanguage" title="De taal komt achter de kaartnaam te staan, bijvoorbeeld (T-Chinese)"></select>
+      </div>
+      <div class="entry-costs" id="fCostRow" hidden><label class="v2-check"><input type="checkbox" data-cost-category="packaging:"> Verpakkingsmateriaal</label><label class="v2-check"><input type="checkbox" data-cost-category="grading:"> Gradingkosten</label></div>
     </div>
 
     <div class="form-row toggle-row">
@@ -3532,7 +3321,7 @@
 </div>
 
 <div class="trade-detail-backdrop" id="tradeDetailBackdrop">
-  <div class="trade-detail-modal">
+  <div class="trade-detail-modal" role="dialog" aria-modal="true" aria-label="Trade details">
     <div class="section-header">
       <span class="section-title">Trade details</span>
       <button class="cancel-btn" id="closeTradeDetailBtn">Sluiten</button>
@@ -3577,9 +3366,9 @@
           <path d="M2 12h12v2H2v-2z" fill="currentColor" opacity=".3"/>
           <path d="M2 11.5h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
-        .xlsm / .xlsx / .json importeren
+        Spreadsheet of back-up inlezen
       </button>
-      <div class="form-hint" style="margin-top:8px;">Spreadsheet-import voegt toe aan de actieve tab. JSON herstelt een volledige workspace-back-up.</div>
+      <div class="form-hint" id="importHint" style="margin-top:8px;"></div>
     </div>
     <div class="form-msg" id="importMsg"></div>
     </div>
@@ -3594,7 +3383,11 @@
       <select class="form-select" id="importTabSelect">
         <option value="">— selecteer een tab —</option>
       </select>
-      <div class="form-hint" style="margin-top:4px;">Transacties en trades worden toegevoegd aan de huidige actieve tab/workspace.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="importTargetSelect">Naar tab</label>
+      <select class="form-select" id="importTargetSelect"></select>
+      <div class="form-hint" style="margin-top:4px;">De brontab wordt daarna gearchiveerd.</div>
     </div>
     <button class="import-btn" id="importFromTabBtn">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -3616,7 +3409,7 @@
         <path d="M2 11.5h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
         <path d="M2 12h12v2H2v-2z" fill="currentColor" opacity=".3"/>
       </svg>
-      JSON exporteren
+      Back-up downloaden
     </button>
 
     <button class="danger-btn" id="clearBtn">
@@ -3627,8 +3420,8 @@
     </button>
 
     <p class="side-note">
-      <span id="storageNote">Data wordt lokaal opgeslagen in uw browser.</span><br/>
-      Kaartafbeeldingen via de Pokémon TCG API.
+      <span id="storageNote">Data wordt lokaal opgeslagen in je browser.</span><br/>
+      Kaartafbeeldingen via TCGdex en Limitless.
     </p>
     </div>
    </section>
@@ -3660,10 +3453,12 @@ import {
   appendTrade,
   archiveTab,
   clearAllData,
-  computeAverageCardProfitMargin,
-  computeCardmarketSurplus,
   computeProfitByCard,
+  CARD_LANGUAGES,
+  cardLanguage,
   computeSetSales,
+  languageCode,
+  withLanguage,
   formatSetNamesForExport,
   isSetNamesReminderDue,
   setCustomSetName,
@@ -3724,6 +3519,9 @@ import {
   MAX_TRANSACTION_IMAGES,
 } from './profit-monitor-core.mjs';
 import { cardImageUrl, createCardImageResolver, sameCardNumber } from './card-images.mjs';
+import { downloadCsv } from './v2/csv.mjs';
+import { LOCAL_VIEWS, V2_VIEWS, createV2, pageGroup, pageTabs } from './v2/app.mjs';
+import { CATEGORY_LABELS, SEALED_LABELS, classifyTransaction } from './result-core.mjs';
 
 // Chart colours come from the active theme's CSS variables (--chart-*), read
 // each time a chart is drawn, so switching light/dark only needs a redraw.
@@ -3773,7 +3571,6 @@ applyChartDefaults();
 // euro ticks, rounded bars, smooth lines and a card-style tooltip. Data colours
 // are green for gains and coral for losses, with an ink-coloured line over a soft area.
 
-const signColor = value => (value < 0 ? CT.neg : CT.pos);
 
 // Axis ticks in short form: € 1,2k instead of € 1.200,00.
 function fmtAxis(value) {
@@ -3781,10 +3578,9 @@ function fmtAxis(value) {
   const body = abs >= 1000
     ? `${(abs / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 1 })}k`
     : Math.round(abs).toLocaleString('nl-NL');
-  return `€ ${value < 0 ? '-' : ''}${body}`;
+  return `${value < 0 ? '−' : ''}€ ${body}`;
 }
 
-const fmtPct = value => `${value > 0 ? '+' : ''}${Math.round(value)}%`;
 
 function chartTooltip(label) {
   return {
@@ -3867,60 +3663,7 @@ function barDataset(label, values, extra = {}) {
 // Verkoop and inkoop are context for the profit figure: soft tints of green
 // and coral, so the solid winst bar or line stays the one that stands out.
 // Inkoop is negative (like "Gekocht"), so it hangs below the zero line.
-function flowBarDataset(label, values, color, hover) {
-  return barDataset(label, values, {
-    backgroundColor: color,
-    hoverBackgroundColor: hover,
-    stack: 'flow',
-    order: 2,
-  });
-}
-
-function flowLineDataset(label, values, color) {
-  return {
-    type: 'line',
-    label,
-    data: values,
-    borderColor: color,
-    borderWidth: 1.5,
-    borderDash: [4, 4],
-    tension: 0.35,
-    cubicInterpolationMode: 'monotone',
-    fill: false,
-    pointRadius: 0,
-    pointHoverRadius: 4,
-    pointBackgroundColor: color,
-    order: 1,
-  };
-}
-
 // Legend for the verkoop / inkoop / winst charts. `kind` is 'bar' or 'line'.
-function flowLegend(kind) {
-  const bar = kind === 'bar';
-  const item = (text, color) => (bar
-    ? { text, fillStyle: color, strokeStyle: color, pointStyle: 'circle', lineWidth: 0 }
-    : { text, fillStyle: color, strokeStyle: color, pointStyle: 'line', lineWidth: 2 });
-  const items = [
-    item('Verkoop', bar ? CT.sales : CT.salesLine),
-    item('Inkoop', bar ? CT.purchases : CT.purchasesLine),
-    item('Winst', bar ? CT.bar : CT.line),
-  ];
-  return {
-    display: true,
-    position: 'top',
-    align: 'end',
-    labels: {
-      color: CT.text2,
-      usePointStyle: true,
-      boxWidth: 8,
-      boxHeight: 8,
-      padding: 12,
-      font: { size: 11, weight: '500' },
-      generateLabels: () => items.map(entry => ({ ...entry, fontColor: CT.text2 })),
-    },
-  };
-}
-
 // Line colour that switches exactly at the zero line: `above` over it, coral under it.
 function zeroSplitColor(above, below = CT.neg) {
   return context => {
@@ -4039,21 +3782,17 @@ const valueLabelsPlugin = {
 
 let appState = ensureAppState(null);
 let activeFilter = 'all';
+let categoryFilter = 'all';
 let gradedOnly = false;
 let gradedCompanyFilter = '';
 // Filled at startup when logo files exist in assets/grading/ (psa.svg, bgs.png, …)
 const gradingLogos = {};
 let searchQuery = '';
-let profitSearchQuery = '';
 let editingId = null;
-let activeView = 'transactions'; // 'transactions' | 'profit' | 'analyse' | 'trades' | 'trades-analysis'
-let profitChart = null;
-let monthlyChart = null;
-let cumulativeChart = null;
-let monthlyCompareChart = null;
-let growthChart = null;
+let activeView = 'transactions'; // see pageGroup in v2/app.mjs
 let tradePerformanceChart = null;
 let editingTradeId = null;
+let v2 = null;
 let tradeDraft = {
   date: todayISO(),
   note: '',
@@ -4070,21 +3809,8 @@ let periodFilter = 'all';
 let customFrom = '';
 let customTo = '';
 
-const collapsedSections = {
-  transactions: false,
-  profitTable: false,
-  profitCharts: false,
-};
-
-const SECTION_CONFIG = {
-  transactions: { contentId: 'transactionsContent', buttonId: 'toggleTransactionsSection' },
-  profitTable:  { contentId: 'profitTableContent',  buttonId: 'toggleProfitTable' },
-  profitCharts: { contentId: 'profitChartsContent', buttonId: 'toggleProfitCharts' },
-};
-
 const sortState = {
   transactions: { key: 'date', direction: 'desc' },
-  profit: { key: 'realizedProfit', direction: 'desc' },
 };
 
 const tabMsg = document.getElementById('tabMsg');
@@ -4103,6 +3829,8 @@ const storage = {
   dirty: false,
   saving: false,
   conflict: null,         // server copy when another device saved first
+  own: [],                // own saves the server already merged, see flushServerSave
+  rebook: false,          // an older back-up was put back: booked orders return
   error: false,
   retryTimer: null,
   lastSavedAt: null,
@@ -4182,7 +3910,8 @@ async function loadFromStorage() {
   renderSyncStatus();
 }
 
-function saveToStorage() {
+function saveToStorage({ images = false } = {}) {
+  if (!images) storage.onlyImages = null;
   if (storage.mode === 'preview') return;
   if (storage.mode !== 'server') {
     try {
@@ -4205,14 +3934,22 @@ async function flushServerSave({ force = false } = {}) {
   renderSyncStatus();
 
   let retry = false;
+  const baseRevision = storage.revision;
   try {
     const response = await fetch('api/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state: appState, baseRevision: storage.revision, force }),
+      body: JSON.stringify({ state: appState, baseRevision, force, forceSince: storage.forceSince, own: storage.own, rebook: storage.rebook }),
     });
     if (response.status === 409) {
-      storage.conflict = await response.json();
+      const server = await response.json();
+      if (storage.onlyImages && server.state) {
+        appState = addAutoCardImages(ensureAppState(server.state), storage.onlyImages);
+        storage.revision = server.revision;
+        refreshView();
+      } else {
+        storage.conflict = server;
+      }
       storage.dirty = true;
     } else if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -4222,6 +3959,16 @@ async function flushServerSave({ force = false } = {}) {
       storage.lastSavedAt = body.updatedAt;
       storage.conflict = null;
       storage.error = false;
+      storage.forceSince = null;
+      storage.rebook = false;
+      const own = [...storage.own, body.saved];
+      storage.own = [];
+      if (body.merged) {
+        // The server added orders it booked meanwhile. With newer edits here,
+        // keep the old base: the next save gets those orders added again.
+        if (storage.dirty) { storage.revision = baseRevision; storage.own = own; }
+        else { appState = ensureAppState(body.state); refreshView(); }
+      }
     }
   } catch {
     storage.dirty = true;
@@ -4253,6 +4000,7 @@ function resolveConflict(choice) {
     renderSyncStatus();
     return;
   }
+  storage.forceSince = storage.revision;
   storage.revision = serverCopy.revision;
   storage.conflict = null;
   flushServerSave({ force: true });
@@ -4289,7 +4037,7 @@ function renderSyncStatus() {
     return;
   }
   if (storage.mode !== 'server') {
-    note.textContent = 'Data wordt lokaal opgeslagen in uw browser.';
+    note.textContent = 'Data wordt lokaal opgeslagen in je browser.';
     banner.hidden = true;
     return;
   }
@@ -4345,7 +4093,9 @@ function showMessage(element, type = '', text = '') {
 }
 
 function fmt(amount) {
-  return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(amount);
+  // The minus goes in front of the euro sign, like the plus does: "−€ 10,00".
+  const text = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(Math.abs(amount));
+  return amount < 0 ? `−${text}` : text;
 }
 
 function formatDate(value) {
@@ -4353,11 +4103,6 @@ function formatDate(value) {
   const parsed = new Date(`${value}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat('nl-NL').format(parsed);
-}
-
-function formatMonthLabel(monthKey) {
-  const [year, month] = monthKey.split('-');
-  return new Intl.DateTimeFormat('nl-NL', { month: 'short', year: 'numeric' }).format(new Date(Number(year), Number(month) - 1, 1));
 }
 
 function fmtPercent(value) {
@@ -4659,8 +4404,11 @@ function flushAutoMatches() {
   pendingAutoMatches = {};
   const next = addAutoCardImages(appState, matches);
   if (next === appState) return;
+  // Found pictures are no reason to bother anyone with a conflict.
+  if (!storage.dirty && !storage.saving) storage.onlyImages = {};
+  if (storage.onlyImages) Object.assign(storage.onlyImages, matches);
   appState = next;
-  saveToStorage();
+  saveToStorage({ images: true });
   Object.keys(matches).forEach(updateCardMedia);
 }
 
@@ -4766,10 +4514,10 @@ function updateCardMedia(cardName) {
   document.querySelectorAll(`[data-card-media="${CSS.escape(key)}"]`).forEach(element => {
     element.innerHTML = cardMediaInnerHTML(element.dataset.cardName);
   });
-  if (activeView === 'profit' && matchFor(cardName)?.image) renderProfitTable();
 }
 
 // ── card picker ────────────────────────────────────────────────────────
+const PICKER_LANGUAGES = CARD_LANGUAGES.filter(([, code]) => code);
 const picker = { cardName: '', candidates: [], loading: false, error: '', query: null, lang: 'en', selected: null };
 
 function pickerStartQuery(cardName) {
@@ -4783,12 +4531,13 @@ function openCardPicker(cardName) {
   picker.cardName = cardName;
   picker.error = '';
   picker.query = null;
+  picker.lang = languageCode(cardLanguage(cardName)) || 'en';
   const lookup = cardLookups.get(cardImageKey(cardName));
   picker.candidates = lookup?.status === 'ambiguous' ? lookup.candidates : lookup?.status === 'noimage' ? [lookup.card] : [];
   picker.selected = lookup?.status === 'noimage' ? lookup.card : null;
   document.getElementById('cardPickerBackdrop').classList.add('open');
   renderCardPicker();
-  if (!picker.candidates.length) runPickerSearch(pickerStartQuery(cardName), 'en');
+  if (!picker.candidates.length) runPickerSearch(pickerStartQuery(cardName), picker.lang);
   setTimeout(() => document.getElementById('cardPickerQuery')?.focus(), 0);
 }
 
@@ -4816,7 +4565,7 @@ async function runPickerSearch(query, lang) {
 function renderCardPicker({ keepQuery = false } = {}) {
   const content = document.getElementById('cardPickerContent');
   const query = keepQuery && picker.query != null ? picker.query : pickerStartQuery(picker.cardName);
-  const lang = keepQuery ? (picker.lang || 'en') : 'en';
+  const lang = picker.lang;
   const current = getCardImage(appState, picker.cardName);
   const ownPicks = Object.keys(getCustomCardPicks(appState)).length;
   const parsed = parseCardReference(picker.cardName);
@@ -4837,11 +4586,12 @@ function renderCardPicker({ keepQuery = false } = {}) {
                 ? `<img src="${escAttr(cardImageUrl(card.image))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'), { className: 'card-option-missing', textContent: 'Geen afbeelding' }))">`
                 : '<span class="card-option-missing">Geen afbeelding</span>'}
               <span class="card-option-name">${escHTML(card.name || parsed.name)}</span>
-              <span class="card-option-set">${escHTML(card.setName || card.setId)} · #${escHTML(card.localId)}${card.lang === 'ja' ? ' · JP' : ''}</span>
+              <span class="card-option-set">${escHTML(card.setName || card.setId)} · #${escHTML(card.localId)}${card.lang && card.lang !== 'en' ? ` · ${escHTML(PICKER_LANGUAGES.find(([, code]) => code === card.lang)?.[2] || card.lang)}` : ''}</span>
               ${numbered.includes(card) ? '<span class="card-option-tag">Zelfde nummer</span>' : ''}
               ${current?.id === card.id ? '<span class="card-option-tag is-current">Huidige keuze</span>' : ''}
               ${picker.selected?.id === card.id ? '<span class="card-option-tag is-current">Gekozen · voeg hieronder een afbeelding toe</span>' : ''}
             </button>`).join('')}</div>`
+        : lang === 'zh-cn' ? '<div class="archive-empty">Van deze vereenvoudigd Chinese kaart staat geen afbeelding in de kaartdatabase. Voeg hieronder een eigen foto of link toe; de kaart zelf wordt gewoon herkend.</div>'
         : `<div class="archive-empty">Niets gevonden. Zoek op naam, of op setcode met nummer (bijv. <strong>M1L 087</strong> of <strong>MEP 063</strong>). Japanse kaarten vind je via hun setcode.</div>`;
 
   content.innerHTML = `
@@ -4852,8 +4602,7 @@ function renderCardPicker({ keepQuery = false } = {}) {
     <form class="card-picker-search" id="cardPickerSearch">
       <input type="search" class="search-input" id="cardPickerQuery" value="${escAttr(query)}" placeholder="Naam, of setcode + nummer (M1L 087)" autocomplete="off">
       <select class="form-select" id="cardPickerLang" aria-label="Taal">
-        <option value="en"${lang === 'en' ? ' selected' : ''}>Engels</option>
-        <option value="ja"${lang === 'ja' ? ' selected' : ''}>Japans</option>
+        ${PICKER_LANGUAGES.map(([, code, label]) => `<option value="${code}"${lang === code ? ' selected' : ''}>${label}</option>`).join('')}
       </select>
       <button type="submit" class="inline-btn">Zoek</button>
     </form>
@@ -4891,7 +4640,6 @@ function applyCardChoice(nextState) {
   closeCardPicker();
   renderCardPicksReminder();
   updateCardMedia(cardName);
-  if (activeView === 'profit') renderProfitTable();
 }
 
 document.getElementById('cardPickerContent').addEventListener('submit', event => {
@@ -5208,7 +4956,6 @@ document.getElementById('ownImageUpdates').addEventListener('click', event => {
     appState = next;
     saveToStorage();
     keys.forEach(key => updateCardMedia(key));
-    if (activeView === 'profit') renderProfitTable();
   }
   renderOwnImageUpdates();
   renderCardPicksReminder();
@@ -5274,7 +5021,7 @@ function renderArchiveList(container) {
               <div class="archive-card-meta">${escHTML(archivePeriodLabel(stats))}</div>
             </div>
             <div class="archive-card-stats">
-              ${archiveMiniHTML('Winst', fmt(stats.summary.profit), signClass(stats.summary.profit))}
+              ${archiveMiniHTML('Saldo', fmt(stats.summary.profit), signClass(stats.summary.profit))}
               ${archiveMiniHTML('Transacties', String(stats.summary.count))}
               ${archiveMiniHTML('Trades', String(stats.tradeStats.totalTrades))}
             </div>
@@ -5462,10 +5209,6 @@ function applyPeriodFilter(transactions) {
 }
 
 // Transactions filtered by period only (used for profit & analyse views)
-function filteredByPeriod() {
-  return applyPeriodFilter(activeTransactions());
-}
-
 function isGradedTransaction(transaction) {
   const normalized = normalizeTransaction(transaction);
   return Boolean(normalized.gradingCompany && normalized.gradingValue);
@@ -5474,6 +5217,7 @@ function isGradedTransaction(transaction) {
 function filteredTransactions() {
   return applyPeriodFilter(activeTransactions()).filter(transaction => {
     if (activeFilter !== 'all' && transaction.type !== activeFilter) return false;
+    if (categoryFilter !== 'all' && (classifyTransaction(transaction, appState.productCategories).category || 'none') !== categoryFilter) return false;
     if (gradedOnly) {
       if (!isGradedTransaction(transaction)) return false;
       if (gradedCompanyFilter && normalizeTransaction(transaction).gradingCompany !== gradedCompanyFilter) return false;
@@ -5552,8 +5296,12 @@ function loadGradingLogos() {
 
 function renderImportTabSelect() {
   const sel = document.getElementById('importTabSelect');
-  const activeTab = getActiveTabState(appState);
-  const otherTabs = appState.tabs.filter(t => !t.archived && t.id !== activeTab.id);
+  const target = document.getElementById('importTargetSelect');
+  const open = appState.tabs.filter(t => !t.archived);
+  const wanted = [target.value, v2?.mainTab()?.id, getActiveTabState(appState).id].find(id => open.some(t => t.id === id));
+  target.innerHTML = open.map(t => `<option value="${escAttr(t.id)}" ${t.id === wanted ? 'selected' : ''}>${escHTML(t.name)}</option>`).join('');
+  const otherTabs = open.filter(t => t.id !== wanted);
+  document.getElementById('importHint').textContent = `Een spreadsheet komt bij tab "${getActiveTabState(appState).name}". Een JSON-bestand zet een back-up terug.`;
   sel.innerHTML = otherTabs.length
     ? ['<option value="">— selecteer een tab —</option>',
        ...otherTabs.map(t => `<option value="${escAttr(t.id)}">${escHTML(t.name)} (${t.transactions.length} transacties, ${(Array.isArray(t.trades) ? t.trades.length : 0)} trades)</option>`),
@@ -5573,6 +5321,8 @@ function getTransactionSortValue(transaction, key) {
   if (key === 'type') return normalized.type;
   if (key === 'amount') return normalized.amount;
   if (key === 'date') return normalized.date;
+  if (key === 'quantity') return normalized.cardName ? normalized.quantity : 0;
+  if (key === 'category') return categoryText(classifyTransaction(normalized, appState.productCategories));
   return normalized.description.toLocaleLowerCase();
 }
 
@@ -5582,12 +5332,6 @@ function applyTransactionSort(rows) {
   return rows.slice().sort((left, right) => (
     compareValues(getTransactionSortValue(left, key), getTransactionSortValue(right, key)) * directionFactor
   ));
-}
-
-function applyProfitSort(rows) {
-  const { key, direction } = sortState.profit;
-  const directionFactor = direction === 'asc' ? 1 : -1;
-  return rows.slice().sort((left, right) => compareValues(left[key], right[key]) * directionFactor);
 }
 
 function updateSortButtons() {
@@ -5610,10 +5354,13 @@ function renderTable() {
 
   const tbody = document.getElementById('txnBody');
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty">Geen transacties gevonden.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty">Geen transacties gevonden.</td></tr>';
+    document.getElementById('txnFoot').innerHTML = '';
     return;
   }
 
+  const sum = type => roundMoney(rows.filter(row => !type || row.type === type).reduce((total, row) => total + normalizeTransaction(row).amount, 0));
+  document.getElementById('txnFoot').innerHTML = `<tr><td colspan="5">Totaal (${rows.length})<span class="foot-split">Verkocht ${fmt(sum(TYPE_SELL))} · Gekocht ${fmt(sum(TYPE_BUY))}</span></td><td class="amount-cell ${sum() < 0 ? 'negative' : 'positive'}">${fmt(sum())}</td><td colspan="2"></td></tr>`;
   tbody.innerHTML = rows.map(rowHTML).join('');
   tbody.querySelectorAll('.edit-btn').forEach(button => {
     button.addEventListener('click', () => {
@@ -5624,13 +5371,16 @@ function renderTable() {
   });
   tbody.querySelectorAll('.delete-btn').forEach(button => {
     button.addEventListener('click', () => {
-      appState = deleteStoredTransaction(appState, Number(button.dataset.id));
+      const transaction = activeTransactions().find(txn => txn.id === Number(button.dataset.id));
+      if (!transaction || !confirm(`Transactie "${transaction.description}" van ${fmt(normalizeTransaction(transaction).amount)} verwijderen?`)) return;
+      appState = deleteStoredTransaction(appState, transaction.id);
       saveToStorage();
       refreshView();
     });
   });
 }
 
+const categoryText = kind => (kind.category === 'sealed' ? SEALED_LABELS[kind.sealedType] : CATEGORY_LABELS[kind.category]) || 'Geen categorie';
 function rowHTML(transaction) {
   const normalized = normalizeTransaction(transaction);
   const isSold = normalized.type === TYPE_SELL;
@@ -5639,52 +5389,24 @@ function rowHTML(transaction) {
   const amountClass = isSold ? 'positive' : 'negative';
   const orderLinks = getCardmarketOrderLinks(normalized);
 
-  const metaItems = [];
-  if (normalized.cardName) {
-    metaItems.push(`<span class="meta-item">Kaart: ${escHTML(normalized.cardName)}</span>`);
-    metaItems.push(`<span class="meta-item">Aantal: ${normalized.quantity}</span>`);
-  }
-  if (normalized.gradingCompany && normalized.gradingValue) {
-    metaItems.push(`
-      <span class="meta-item meta-item-graded">
-        ${gradeBadgeHTML(normalized.gradingCompany, normalized.gradingValue)}
-      </span>
-    `);
-  }
-
-  const orderLinksHTML = orderLinks.length ? `
-    <div class="order-links">
-      ${orderLinks.map(link => `
-        <a
-          class="order-link"
-          href="${escAttr(link.url)}"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="${escAttr(`Open Cardmarket order ${link.id}`)}"
-        >
-          Order ${escHTML(link.id)}
-        </a>
-      `).join('')}
-    </div>
-  ` : '';
+  const kind = classifyTransaction(normalized, appState.productCategories);
+  const orderLinksHTML = orderLinks.map(link => `<a class="order-link" href="${escAttr(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escAttr(`Open Cardmarket order ${link.id}`)}">${escHTML(link.id)}</a>`).join(' ');
 
   const isGraded = Boolean(normalized.gradingCompany && normalized.gradingValue);
   return `<tr data-id="${normalized.id}"${isGraded ? ' class="is-graded"' : ''}>
+    <td class="date-cell">${escHTML(formatDate(normalized.date))}</td>
     <td><span class="type-badge ${badgeCls}">${badgeLabel}</span></td>
-    <td class="amount-cell ${amountClass}">${fmt(normalized.amount)}</td>
-    <td style="white-space:nowrap;font-size:13px;color:var(--muted);">${escHTML(formatDate(normalized.date))}</td>
+    <td class="kind-cell"><span class="${kind.category ? '' : 'meta-item meta-item-open'}">${categoryText(kind)}</span></td>
     <td class="desc-cell">
       <div class="desc-layout">
-        <div class="desc-main">
-          <div class="desc-text">${escHTML(normalized.description || '—')}</div>
-          <div class="txn-meta">
-            ${metaItems.join('')}
-            ${orderLinksHTML}
-          </div>
-        </div>
         ${transactionMediaHTML(normalized)}
+        <div class="desc-text">${escHTML((normalized.description || '—').replace(/\s*\n\s*(?=#\d)/g, ' '))}</div>
+        ${isGraded ? gradeBadgeHTML(normalized.gradingCompany, normalized.gradingValue) : ''}
       </div>
     </td>
+    <td class="num">${normalized.cardName ? normalized.quantity : ''}</td>
+    <td class="amount-cell ${amountClass}">${fmt(normalized.amount)}</td>
+    <td class="order-cell">${orderLinksHTML}</td>
     <td style="white-space:nowrap;vertical-align:middle;">
       <button class="edit-btn" data-id="${normalized.id}" title="Bewerken" aria-label="Bewerk transactie">
         <svg width="10" height="10" viewBox="0 0 16 16" fill="none">
@@ -5700,295 +5422,14 @@ function rowHTML(transaction) {
   </tr>`;
 }
 
-function renderProfitChart(rows) {
-  const wrap = document.getElementById('profitChartWrap');
-  if (!rows.length) {
-    wrap.style.display = 'none';
-    if (profitChart) { profitChart.destroy(); profitChart = null; }
-    return;
-  }
-
-  // Show top 20 cards by absolute realized profit
-  const sorted = rows.slice().sort((a, b) => Math.abs(b.realizedProfit) - Math.abs(a.realizedProfit)).slice(0, 20);
-  const labels = sorted.map(r => r.displayName);
-  const values = sorted.map(r => r.realizedProfit);
-
-  wrap.style.display = '';
-
-  if (profitChart) { profitChart.destroy(); profitChart = null; }
-
-  const ctx = document.getElementById('profitChart').getContext('2d');
-  profitChart = new Chart(ctx, {
-    type: 'bar',
-    data: { labels, datasets: [barDataset('Gerealiseerde winst', values, { maxBarThickness: 28 })] },
-    options: chartOptions({ scales: chartScales({ xRotation: 45 }) }),
-  });
-}
-
-function renderMonthlyChart(transactions) {
-  const wrap = document.getElementById('monthlyChartWrap');
-  if (!transactions.length) {
-    wrap.style.display = 'none';
-    if (monthlyChart) { monthlyChart.destroy(); monthlyChart = null; }
-    return;
-  }
-
-  const monthly = computeMonthlyData(transactions);
-  const labels = monthly.map(m => m.month);
-  const values = monthly.map(m => m.profit);
-  const sales = monthly.map(m => m.revenue);
-  const purchases = monthly.map(m => m.purchases);
-
-  if (!values.length) {
-    wrap.style.display = 'none';
-    if (monthlyChart) { monthlyChart.destroy(); monthlyChart = null; }
-    return;
-  }
-
-  wrap.style.display = '';
-  if (monthlyChart) { monthlyChart.destroy(); monthlyChart = null; }
-
-  const ctx = document.getElementById('monthlyProfitChart').getContext('2d');
-  monthlyChart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: labels.map(formatMonthLabel),
-      datasets: [
-        signedLineDataset('Winst', values),
-        flowLineDataset('Verkoop', sales, CT.salesLine),
-        flowLineDataset('Inkoop', purchases, CT.purchasesLine),
-      ],
-    },
-    plugins: [valueLabelsPlugin],
-    options: chartOptions({
-      tooltipLabel: context => `${context.dataset.label}: ${fmt(context.parsed.y)}`,
-      padding: { top: 6, right: 6 },
-      plugins: { legend: flowLegend('line') },
-    }),
-  });
-}
-
-function renderProfitTable() {
-  const periodTxns = filteredByPeriod();
-  const cardTransactions = periodTxns.filter(transaction => !isBulkTransaction(transaction));
-  const allRows = computeProfitByCard(cardTransactions);
-  const query = profitSearchQuery;
-  const rows = applyProfitSort(allRows.filter(row => row.displayName.toLocaleLowerCase('nl').includes(query)));
-  const tbody = document.getElementById('profitBody');
-
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty">${query ? 'Geen kaarten gevonden.' : 'Nog geen kaartgegevens beschikbaar.'}</td></tr>`;
-  } else {
-    tbody.innerHTML = rows.map(row => `
-      <tr${row.gradingCompany && row.gradingValue ? ' class="is-graded"' : ''}>
-        <td><span class="profit-card-cell">${cardThumbHTML(row.cardName, { compact: true })}<span class="profit-card-name">${escHTML(row.cardName)}${gradeBadgeHTML(row.gradingCompany, row.gradingValue)}</span></span></td>
-        <td>${row.boughtQty}</td>
-        <td>${row.soldQty}</td>
-        <td>${fmt(row.allocatedBuyCost)}</td>
-        <td>${fmt(row.soldValue)}</td>
-        <td class="amount-cell ${row.realizedProfit >= 0 ? 'positive' : 'negative'}">${fmt(row.realizedProfit)}</td>
-        <td>${row.profitMargin === null ? '—' : fmtPercent(row.profitMargin)}</td>
-        <td>${row.remainingQty} / ${fmt(row.remainingCost)}</td>
-      </tr>
-    `).join('');
-  }
-
-  const bulkRows = applyTransactionSort(periodTxns.filter(transaction => (
-    isBulkTransaction(transaction)
-    && normalizeTransaction(transaction).description.toLocaleLowerCase('nl').includes(query)
-  )));
-  const bulkBody = document.getElementById('bulkProfitBody');
-  if (!bulkRows.length) {
-    bulkBody.innerHTML = '<tr><td colspan="4" class="empty">Geen Bulk-transacties gevonden.</td></tr>';
-  } else {
-    bulkBody.innerHTML = bulkRows.map(transaction => {
-      const normalized = normalizeTransaction(transaction);
-      return `<tr>
-        <td>${escHTML(normalized.type)}</td>
-        <td class="amount-cell ${normalized.type === TYPE_SELL ? 'positive' : 'negative'}">${fmt(normalized.amount)}</td>
-        <td style="white-space:nowrap;">${escHTML(formatDate(normalized.date))}</td>
-        <td>${escHTML(normalized.description || '—')}</td>
-      </tr>`;
-    }).join('');
-  }
-
-  renderProfitChart(allRows);
-  renderMonthlyChart(periodTxns);
-}
-
 // ── Analytics ─────────────────────────────────────────────────────────
-// Per month: net profit (all transactions), omzet (sales only, same rule as the
-// "Verkocht" total) and purchases (negative, like "Gekocht"), with their counts.
-function computeMonthlyData(transactions) {
-  const monthMap = new Map();
-  transactions.forEach(t => {
-    const normalized = normalizeTransaction(t);
-    const key = normalized.date.slice(0, 7);
-    const entry = monthMap.get(key) || { profit: 0, revenue: 0, purchases: 0, salesCount: 0, purchaseCount: 0 };
-    entry.profit = roundMoney(entry.profit + normalized.amount);
-    if (normalized.type === 'Verkocht') {
-      entry.revenue = roundMoney(entry.revenue + normalized.amount);
-      entry.salesCount += 1;
-    } else {
-      entry.purchases = roundMoney(entry.purchases + normalized.amount);
-      entry.purchaseCount += 1;
-    }
-    monthMap.set(key, entry);
-  });
-  return Array.from(monthMap.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, entry]) => ({ month, ...entry }));
-}
-
 function renderAnalytics() {
-  const txns = activeTransactions(); // always show full history in analytics
-  const monthly = computeMonthlyData(txns);
-  const totalProfit = roundMoney(txns.reduce((sum, t) => sum + normalizeTransaction(t).amount, 0));
-  const nowKey = new Date().toISOString().slice(0, 7);
-
-  // KPI: Total profit
-  const kpiTotal = document.getElementById('kpiTotalProfit');
-  kpiTotal.textContent = fmt(totalProfit);
-  kpiTotal.className = `kpi-value ${totalProfit >= 0 ? 'positive' : 'negative'}`;
-
-  // KPI: Current month
-  const currentMonthData = monthly.find(m => m.month === nowKey) ?? null;
-  const kpiCurrentMonth = document.getElementById('kpiCurrentMonth');
-  const kpiCurrentMonthSub = document.getElementById('kpiCurrentMonthSub');
-  if (currentMonthData) {
-    kpiCurrentMonth.textContent = fmt(currentMonthData.profit);
-    kpiCurrentMonth.className = `kpi-value ${currentMonthData.profit > 0 ? 'positive' : (currentMonthData.profit < 0 ? 'negative' : 'neutral')}`;
-    kpiCurrentMonthSub.textContent = formatMonthLabel(nowKey);
-  } else {
-    kpiCurrentMonth.textContent = '—';
-    kpiCurrentMonth.className = 'kpi-value neutral';
-    kpiCurrentMonthSub.textContent = `geen data voor ${formatMonthLabel(nowKey)}`;
-  }
-
-  // KPI: Sales and purchases this month
-  const countLabel = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  const kpiSales = document.getElementById('kpiCurrentMonthSales');
-  const kpiPurchases = document.getElementById('kpiCurrentMonthPurchases');
-  kpiSales.textContent = fmt(currentMonthData?.revenue ?? 0);
-  kpiSales.className = `kpi-value ${currentMonthData?.revenue ? 'positive' : 'neutral'}`;
-  document.getElementById('kpiCurrentMonthSalesSub').textContent =
-    `${countLabel(currentMonthData?.salesCount ?? 0, 'verkoop', 'verkopen')} · ${formatMonthLabel(nowKey)}`;
-  kpiPurchases.textContent = fmt(currentMonthData?.purchases ?? 0);
-  kpiPurchases.className = `kpi-value ${currentMonthData?.purchases ? 'negative' : 'neutral'}`;
-  document.getElementById('kpiCurrentMonthPurchasesSub').textContent =
-    `${countLabel(currentMonthData?.purchaseCount ?? 0, 'inkoop', 'inkopen')} · ${formatMonthLabel(nowKey)}`;
-
-  // KPI: Best month
-  const bestMonthData = monthly.slice().sort((a, b) => b.profit - a.profit)[0] ?? null;
-  document.getElementById('kpiBestMonth').textContent = bestMonthData ? fmt(bestMonthData.profit) : '—';
-  document.getElementById('kpiBestMonthLabel').textContent = bestMonthData ? formatMonthLabel(bestMonthData.month) : '';
-
-  // KPI: Average per month
-  const avgProfit = monthly.length ? roundMoney(totalProfit / monthly.length) : 0;
-  const kpiAvg = document.getElementById('kpiAvgMonth');
-  kpiAvg.textContent = monthly.length ? fmt(avgProfit) : '—';
-  kpiAvg.className = `kpi-value ${avgProfit >= 0 ? 'positive' : 'negative'}`;
-  document.getElementById('kpiAvgMonthSub').textContent = monthly.length
-    ? `over ${monthly.length} maan${monthly.length !== 1 ? 'den' : 'd'}`
-    : '';
-
-  // KPI: Growth vs previous month
-  const prevDate = new Date(); prevDate.setMonth(prevDate.getMonth() - 1);
-  const prevKey = prevDate.toISOString().slice(0, 7);
-  const currData = monthly.find(m => m.month === nowKey);
-  const prevData = monthly.find(m => m.month === prevKey);
-  const kpiGrowth = document.getElementById('kpiGrowth');
-  const kpiGrowthSub = document.getElementById('kpiGrowthSub');
-  if (currData && prevData && prevData.profit !== 0) {
-    const pct = roundMoney(((currData.profit - prevData.profit) / Math.abs(prevData.profit)) * 100);
-    kpiGrowth.textContent = `${pct >= 0 ? '+' : ''}${pct}%`;
-    kpiGrowth.className = `kpi-value ${pct >= 0 ? 'positive' : 'negative'}`;
-    kpiGrowthSub.textContent = `${fmt(currData.profit)} vs ${fmt(prevData.profit)}`;
-  } else if (currData) {
-    kpiGrowth.textContent = fmt(currData.profit);
-    kpiGrowth.className = 'kpi-value neutral';
-    kpiGrowthSub.textContent = 'geen vorige maand';
-  } else {
-    kpiGrowth.textContent = '—';
-    kpiGrowth.className = 'kpi-value neutral';
-    kpiGrowthSub.textContent = 'geen data deze maand';
-  }
-
-  renderCumulativeChart(txns);
-  renderMonthlyCompareChart(monthly);
-  renderGrowthChart(monthly);
-  renderOverviewWidget(txns);
-  renderCardmarketSurplusWidget(txns);
-  renderAverageCardMarginWidget(txns);
-  renderSetSalesWidget(txns);
+  renderSetSalesWidget(v2.setRows()); // always the full history
 }
 
 // ── Analyse widgets ────────────────────────────────────────────────────
-function renderOverviewWidget(txns) {
-  const summary = computeSummary(txns);
-  document.getElementById('wbOverview').innerHTML = `
-    <div class="widget-stat">
-      <span class="widget-stat-label">Totaal verkocht</span>
-      <span class="widget-stat-value positive">${escHTML(fmt(summary.totalSold))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Totaal gekocht</span>
-      <span class="widget-stat-value negative">${escHTML(fmt(summary.totalBought))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Winst / Verlies</span>
-      <span class="widget-stat-value ${summary.profit >= 0 ? 'positive' : 'negative'}">${escHTML(fmt(summary.profit))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Verkooporders</span>
-      <span class="widget-stat-value neutral">${txns.filter(t => t.type === TYPE_SELL).length}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Aankooporders</span>
-      <span class="widget-stat-value neutral">${txns.filter(t => t.type === TYPE_BUY).length}</span>
-    </div>
-  `;
-}
-
-function renderCardmarketSurplusWidget(txns) {
-  const surplus = computeCardmarketSurplus(txns);
-  if (!surplus.count) {
-    document.getElementById('wbCMSurplus').innerHTML =
-      '<div class="widget-empty">Geen transacties met "Overschot Cardmarket".</div>';
-    return;
-  }
-  document.getElementById('wbCMSurplus').innerHTML = `
-    <div class="widget-stat">
-      <span class="widget-stat-label">Totaal verkocht</span>
-      <span class="widget-stat-value positive">${escHTML(fmt(surplus.totalSold))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Totaal gekocht</span>
-      <span class="widget-stat-value negative">${escHTML(fmt(-surplus.totalBought))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Netto overschot</span>
-      <span class="widget-stat-value ${surplus.net >= 0 ? 'positive' : 'negative'}">${escHTML(fmt(surplus.net))}</span>
-    </div>
-    <div class="widget-stat">
-      <span class="widget-stat-label">Transacties</span>
-      <span class="widget-stat-value neutral">${surplus.count}</span>
-    </div>
-  `;
-}
-
-function renderAverageCardMarginWidget(txns) {
-  const averageMargin = computeAverageCardProfitMargin(txns);
-  document.getElementById('wbAverageCardMargin').innerHTML = averageMargin === null
-    ? '<div class="widget-empty">Geen kaarten met berekenbare winstmarge.</div>'
-    : `<div class="widget-stat">
-        <span class="widget-stat-label">Gemiddeld per kaart</span>
-        <span class="widget-stat-value ${averageMargin >= 0 ? 'positive' : 'negative'}">${escHTML(fmtPercent(averageMargin))}</span>
-      </div>`;
-}
-
 // ── Best verkopende sets ──────────────────────────────────────────────
-const SET_SALES_LIMIT = 10;
+const SET_SALES_LIMIT = 500;
 const SET_NAMES_SNOOZE_DAYS = 3;
 let setSalesSort = 'soldValue';
 let setSalesShowAll = false;
@@ -6002,7 +5443,7 @@ function customSetNames() {
 function renderSetSalesWidget(txns) {
   lastSetSalesTxns = txns;
   const body = document.getElementById('wbSetSales');
-  const sets = computeSetSales(txns, customSetNames());
+  const sets = computeSetSales([], customSetNames(), txns);
   if (!sets.length) {
     body.innerHTML = '<div class="widget-empty">Nog geen verkochte kaarten met een setcode, zoals "Gengar ex (30C 154)".</div>';
     return;
@@ -6017,11 +5458,9 @@ function renderSetSalesWidget(txns) {
     const editing = sorted.find(set => set.code === editingSetCode);
     if (editing) visible = [...visible, editing];
   }
-  const totalRevenue = sets.reduce((sum, set) => sum + set.soldValue, 0);
 
   const rows = visible.map(set => {
     const rank = sorted.indexOf(set) + 1;
-    const share = totalRevenue > 0 ? (set.soldValue / totalRevenue) * 100 : 0;
     const name = set.code === editingSetCode
       ? `<form class="set-name-form" data-set-code="${escAttr(set.code)}">
           <input type="text" class="set-name-input" size="1" maxlength="120" value="${escAttr(set.isCustom ? set.name : (set.name || ''))}"
@@ -6040,7 +5479,6 @@ function renderSetSalesWidget(txns) {
       <td class="set-col-rank">${rank}</td>
       <td class="set-col-name">
         <div class="set-name-wrap"><span class="set-code">${escHTML(set.code)}</span>${name}</div>
-        <span class="set-share" title="${escAttr(share.toFixed(1).replace('.', ','))}% van de omzet"><span style="width:${share.toFixed(2)}%"></span></span>
       </td>
       <td class="set-col-qty">${set.soldQty}</td>
       <td class="set-col-cards">${set.cardCount}</td>
@@ -6072,7 +5510,7 @@ function renderSetSalesWidget(txns) {
       <tbody>${rows}</tbody>
     </table>
     ${more}
-    <div class="set-footnote">Klik op een setnaam om hem toe te voegen of aan te passen. Winst volgens FIFO, zoals bij Winst per kaart. Bulk telt niet mee.${ownLink}</div>`;
+    <div class="set-footnote">Klik op een setnaam om hem toe te voegen of aan te passen. Alles uit ${escHTML(v2.chosenTabName())}, met dezelfde inkoop als bij Per kaart. Bulk telt niet mee.${ownLink}</div>`;
 
   if (editingSetCode) {
     const input = body.querySelector('.set-name-input');
@@ -6200,111 +5638,6 @@ document.getElementById('setNamesReminder').addEventListener('click', async even
     renderSetNamesReminder();
   }
 });
-
-function renderCumulativeChart(transactions) {
-  const el = document.getElementById('cumulativeChart');
-  if (!el) return;
-  if (cumulativeChart) { cumulativeChart.destroy(); cumulativeChart = null; }
-  if (!transactions.length) return;
-
-  const monthMap = new Map();
-  transactions.forEach(t => {
-    const normalized = normalizeTransaction(t);
-    const key = normalized.date.slice(0, 7);
-    monthMap.set(key, roundMoney((monthMap.get(key) || 0) + normalized.amount));
-  });
-  const entries = Array.from(monthMap.entries()).sort(([a], [b]) => a.localeCompare(b));
-  let cumulative = 0;
-  const labels = [];
-  const values = [];
-  entries.forEach(([month, profit]) => {
-    cumulative = roundMoney(cumulative + profit);
-    labels.push(formatMonthLabel(month));
-    values.push(cumulative);
-  });
-
-  const ctx = el.getContext('2d');
-  cumulativeChart = new Chart(ctx, {
-    type: 'line',
-    data: { labels, datasets: [signedLineDataset('Cumulatieve winst', values)] },
-    plugins: [valueLabelsPlugin],
-    options: chartOptions({
-      tooltipLabel: context => `${fmt(context.parsed.y)} cumulatief`,
-      scales: chartScales({ beginAtZero: true }),
-    }),
-  });
-}
-
-function renderMonthlyCompareChart(monthly) {
-  const el = document.getElementById('monthlyCompareChart');
-  if (!el) return;
-  if (monthlyCompareChart) { monthlyCompareChart.destroy(); monthlyCompareChart = null; }
-  if (!monthly.length) return;
-
-  const labels = monthly.map(m => formatMonthLabel(m.month));
-  const profit = monthly.map(m => m.profit);
-  const sales = monthly.map(m => m.revenue);
-  const purchases = monthly.map(m => m.purchases);
-
-  // Verkoop and inkoop share one stacked column (up and down from zero);
-  // winst stands in its own column next to it.
-  const scales = chartScales();
-  scales.x.stacked = true;
-  scales.y.stacked = true;
-
-  const ctx = el.getContext('2d');
-  monthlyCompareChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        flowBarDataset('Verkoop', sales, CT.sales, CT.salesHover),
-        flowBarDataset('Inkoop', purchases, CT.purchases, CT.purchasesHover),
-        barDataset('Winst', profit, { valueLabels: 'all', stack: 'net' }),
-      ],
-    },
-    plugins: [valueLabelsPlugin],
-    options: chartOptions({
-      tooltipLabel: context => `${context.dataset.label}: ${fmt(context.parsed.y)}`,
-      scales,
-      padding: { top: 6, right: 6 },
-      plugins: {
-        valueLabels: { format: fmtAxis },
-        legend: flowLegend('bar'),
-      },
-    }),
-  });
-}
-
-function renderGrowthChart(monthly) {
-  const el = document.getElementById('growthChart');
-  if (!el) return;
-  if (growthChart) { growthChart.destroy(); growthChart = null; }
-  if (monthly.length < 2) return;
-
-  const growthData = monthly.slice(1).map((m, i) => {
-    const prev = monthly[i].profit;
-    const pct = prev !== 0 ? roundMoney(((m.profit - prev) / Math.abs(prev)) * 100) : null;
-    return { month: m.month, growth: pct };
-  }).filter(d => d.growth !== null);
-
-  if (!growthData.length) return;
-
-  const labels = growthData.map(d => formatMonthLabel(d.month));
-  const values = growthData.map(d => d.growth);
-
-  const ctx = el.getContext('2d');
-  growthChart = new Chart(ctx, {
-    type: 'bar',
-    data: { labels, datasets: [barDataset('Groei', values, { valueLabels: 'all' })] },
-    plugins: [valueLabelsPlugin],
-    options: chartOptions({
-      tooltipLabel: context => fmtPct(context.parsed.y),
-      scales: chartScales({ yFormat: fmtPct }),
-      plugins: { valueLabels: { format: fmtPct } },
-    }),
-  });
-}
 
 function emptyTradeItem() {
   return { cardName: '', quantity: 1, value: 0, gradingCompany: '', gradingValue: '' };
@@ -6500,11 +5833,12 @@ function renderTradesTable() {
     return;
   }
 
+  const tradeCards = items => (items.length ? `<span class="card-row">${items.slice(0, 8).map(({ cardName }) => `<span class="v2-thumb"><span data-card-media="${escAttr(cardImageKey(cardName))}" data-card-name="${escAttr(cardName)}">${cardMediaInnerHTML(cardName)}</span></span>`).join('')}</span>` : '');
   body.innerHTML = rows.map(trade => `
     <tr>
       <td>${escHTML(formatDate(trade.date))}</td>
-      <td>${escHTML(tradeListSummary(trade.givenItems, trade.givenCashAmount))}</td>
-      <td>${escHTML(tradeListSummary(trade.receivedItems, trade.receivedCashAmount))}</td>
+      <td>${tradeCards(trade.givenItems)}${escHTML(tradeListSummary(trade.givenItems, trade.givenCashAmount))}</td>
+      <td>${tradeCards(trade.receivedItems)}${escHTML(tradeListSummary(trade.receivedItems, trade.receivedCashAmount))}</td>
       <td>${escHTML(fmt(trade.totalGiven))}</td>
       <td>${escHTML(fmt(trade.totalReceived))}</td>
       <td class="amount-cell ${trade.difference >= 0 ? 'positive' : 'negative'}">${escHTML(`${trade.difference > 0 ? '+' : ''}${fmt(trade.difference)}`)}</td>
@@ -6587,18 +5921,26 @@ function openTradeDetail(tradeId) {
       <div class="trade-result-row"><span>ROI</span><strong class="${trade.roi >= 0 ? 'positive' : 'negative'}">${escHTML(fmtPercent(trade.roi))}</strong></div>
     </div>
   `;
+  tradeDetailOpener = document.activeElement;
   document.getElementById('tradeDetailBackdrop').classList.add('open');
+  document.getElementById('closeTradeDetailBtn').focus();
 }
 
+let tradeDetailOpener = null;
 function closeTradeDetail() {
   document.getElementById('tradeDetailBackdrop').classList.remove('open');
+  tradeDetailOpener?.focus();
+  tradeDetailOpener = null;
 }
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.getElementById('tradeDetailBackdrop').classList.contains('open')) closeTradeDetail();
+});
 
 function renderTradePerformanceChart(trades) {
   const wrap = document.getElementById('tradePerformanceChartWrap');
   if (tradePerformanceChart) { tradePerformanceChart.destroy(); tradePerformanceChart = null; }
   const points = computeTradePerformanceSeries(trades);
-  if (!points.length) {
+  if (!points.length || typeof Chart === 'undefined') {
     wrap.style.display = 'none';
     return;
   }
@@ -6653,6 +5995,8 @@ function renderTradePerformanceChart(trades) {
 function renderTradesAnalysis() {
   const analytics = computeTradeAnalytics(getTrades());
   const grid = document.getElementById('tradeAnalysisGrid');
+  document.getElementById('tradeAnalysisEmpty').hidden = analytics.totalTrades > 0;
+  grid.hidden = analytics.totalTrades === 0;
   const items = [
     {
       title: 'Totaal aantal trades',
@@ -6673,13 +6017,13 @@ function renderTradesAnalysis() {
       hint: 'som van IK ONTVANG',
     },
     {
-      title: 'Totale value difference',
+      title: 'Totaal verschil in waarde',
       value: `${analytics.totalDifference > 0 ? '+' : ''}${fmt(analytics.totalDifference)}`,
       tone: analytics.totalDifference > 0 ? 'positive' : (analytics.totalDifference < 0 ? 'negative' : 'neutral'),
       hint: 'ontvangen minus gegeven',
     },
     {
-      title: 'Gemiddelde difference per trade',
+      title: 'Gemiddeld verschil per trade',
       value: `${analytics.averageDifference > 0 ? '+' : ''}${fmt(analytics.averageDifference)}`,
       tone: analytics.averageDifference > 0 ? 'positive' : (analytics.averageDifference < 0 ? 'negative' : 'neutral'),
       hint: 'gemiddelde waardeverschuiving',
@@ -6756,61 +6100,30 @@ function collectTradeFromDraft() {
   return normalized;
 }
 
-function setActiveView(view) {
-  activeView = view;
-  const txnView = document.getElementById('transactionsView');
-  const profView = document.getElementById('profitView');
-  const analyseView = document.getElementById('analyseView');
-  const tradesView = document.getElementById('tradesView');
-  const tradesAnalyseView = document.getElementById('tradesAnalyseView');
-  const txnBtn = document.getElementById('viewTransactions');
-  const profBtn = document.getElementById('viewProfit');
-  const analyseBtn = document.getElementById('viewAnalyse');
-  const tradesBtn = document.getElementById('viewTrades');
-  const tradesAnalyseBtn = document.getElementById('viewTradesAnalyse');
-
-  txnView.style.display = 'none';
-  profView.style.display = 'none';
-  analyseView.style.display = 'none';
-  tradesView.style.display = 'none';
-  tradesAnalyseView.style.display = 'none';
-  txnBtn.classList.remove('active');
-  profBtn.classList.remove('active');
-  analyseBtn.classList.remove('active');
-  tradesBtn.classList.remove('active');
-  tradesAnalyseBtn.classList.remove('active');
-
-  if (view === 'transactions') {
-    txnView.style.display = '';
-    txnBtn.classList.add('active');
-  } else if (view === 'profit') {
-    profView.style.display = '';
-    profBtn.classList.add('active');
-    renderProfitTable();
-  } else if (view === 'analyse') {
-    analyseView.style.display = '';
-    analyseBtn.classList.add('active');
-    renderAnalytics();
-  } else if (view === 'trades') {
-    tradesView.style.display = '';
-    tradesBtn.classList.add('active');
-    renderTradeForm();
-    renderTradesTable();
-  } else {
-    tradesAnalyseView.style.display = '';
-    tradesAnalyseBtn.classList.add('active');
-    renderTradesAnalysis();
-  }
+function goToView(view) {
+  setActiveView(view);
+  window.scrollTo(0, 0);
 }
 
-function setSectionCollapsed(section, collapsed) {
-  collapsedSections[section] = collapsed;
-  const config = SECTION_CONFIG[section];
-  if (!config) return;
-  const content = document.getElementById(config.contentId);
-  const button = document.getElementById(config.buttonId);
-  if (content) content.style.display = collapsed ? 'none' : '';
-  if (button) button.textContent = collapsed ? 'Uitklappen' : 'Inklappen';
+function setActiveView(view) {
+  activeView = view;
+  const isV2 = V2_VIEWS.includes(view);
+  document.body.dataset.area = isV2 ? 'v2' : 'books';
+  document.getElementById('v2View').style.display = isV2 ? '' : 'none';
+  const group = pageGroup(view);
+  document.querySelectorAll('.side-nav [data-v2]').forEach(button => button.classList.toggle('active', button.dataset.v2 === (group?.main || view)));
+  document.body.dataset.view = view;
+  document.getElementById('pageTitle').textContent = group?.title || '';
+  const tabsNav = document.getElementById('pageTabs');
+  tabsNav.innerHTML = isV2 ? '' : pageTabs(view);
+  tabsNav.hidden = !tabsNav.innerHTML;
+  if (!IS_PREVIEW) history.replaceState(null, '', `#${view}`);
+  const books = { transactions: 'transactionsView', analyse: 'analyseView', trades: 'tradesView', 'trades-analysis': 'tradesAnalyseView' };
+  for (const [name, id] of Object.entries(books)) document.getElementById(id).style.display = name === view ? '' : 'none';
+  if (isV2) v2.show(view);
+  else if (view === 'analyse') renderAnalytics();
+  else if (view === 'trades') { renderTradeForm(); renderTradesTable(); }
+  else if (view === 'trades-analysis') renderTradesAnalysis();
 }
 
 function toggleSort(tableName, sortKey) {
@@ -6823,34 +6136,22 @@ function toggleSort(tableName, sortKey) {
   }
   updateSortButtons();
 
-  if (tableName === 'transactions') {
-    renderTable();
-    return;
-  }
-  renderProfitTable();
+  renderTable();
 }
 
 document.querySelectorAll('.sort-btn').forEach(button => {
   button.addEventListener('click', () => toggleSort(button.dataset.table, button.dataset.sortKey));
 });
 
-document.getElementById('toggleTransactionsSection').addEventListener('click', () => {
-  setSectionCollapsed('transactions', !collapsedSections.transactions);
+document.getElementById('categoryFilter').innerHTML = `<option value="all">Alle soorten</option><option value="none">Geen categorie</option>${Object.entries(CATEGORY_LABELS).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}`;
+document.getElementById('categoryFilter').addEventListener('change', event => { categoryFilter = event.target.value; renderTable(); });
+document.getElementById('exportTransactionsBtn').addEventListener('click', () => {
+  downloadCsv('transacties', ['Datum', 'Type', 'Soort', 'Beschrijving', 'Aantal', 'Bedrag', 'Cijfer', 'Order'], applyTransactionSort(filteredTransactions()).map(row => {
+    const transaction = normalizeTransaction(row);
+    return [transaction.date, transaction.type, categoryText(classifyTransaction(transaction, appState.productCategories)), transaction.description, transaction.cardName ? transaction.quantity : null, transaction.amount,
+      transaction.gradingCompany && transaction.gradingValue ? formatGrade(transaction.gradingCompany, transaction.gradingValue) : '', getCardmarketOrderLinks(transaction).map(link => link.id).join(' ')];
+  }));
 });
-
-document.getElementById('toggleProfitTable').addEventListener('click', () => {
-  setSectionCollapsed('profitTable', !collapsedSections.profitTable);
-});
-
-document.getElementById('toggleProfitCharts').addEventListener('click', () => {
-  setSectionCollapsed('profitCharts', !collapsedSections.profitCharts);
-});
-
-document.getElementById('viewTransactions').addEventListener('click', () => setActiveView('transactions'));
-document.getElementById('viewProfit').addEventListener('click', () => setActiveView('profit'));
-document.getElementById('viewAnalyse').addEventListener('click', () => setActiveView('analyse'));
-document.getElementById('viewTrades').addEventListener('click', () => setActiveView('trades'));
-document.getElementById('viewTradesAnalyse').addEventListener('click', () => setActiveView('trades-analysis'));
 
 document.getElementById('tradeDate').addEventListener('change', event => {
   tradeDraft.date = event.target.value || todayISO();
@@ -6985,6 +6286,7 @@ document.getElementById('tradesBody').addEventListener('click', event => {
 
   if (!confirm('Trade verwijderen?')) return;
   appState = deleteStoredTrade(appState, tradeId);
+  if (editingTradeId === tradeId) { resetTradeDraft(); renderTradeForm(); }
   saveToStorage();
   renderTradesTable();
   if (activeView === 'trades-analysis') renderTradesAnalysis();
@@ -6995,21 +6297,6 @@ document.getElementById('tradeDetailBackdrop').addEventListener('click', event =
   if (event.target.id === 'tradeDetailBackdrop') closeTradeDetail();
 });
 
-// Widget expand/collapse
-document.getElementById('analyseView').addEventListener('click', e => {
-  const btn = e.target.closest('.widget-expand-btn');
-  if (!btn) return;
-  const widget = document.getElementById(btn.dataset.widget);
-  if (!widget) return;
-  const isExpanded = widget.classList.toggle('expanded');
-  btn.title = isExpanded ? 'Verkleinen' : 'Vergroot';
-  btn.textContent = isExpanded ? '⤡' : '⤢';
-  // Resize charts if present inside this widget so Chart.js adapts to new column width
-  requestAnimationFrame(() => {
-    [cumulativeChart, monthlyCompareChart, growthChart].forEach(c => { if (c) c.resize(); });
-  });
-});
-
 // Period filter
 document.querySelectorAll('.period-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -7018,7 +6305,6 @@ document.querySelectorAll('.period-btn').forEach(btn => {
     periodFilter = btn.dataset.period;
     document.getElementById('customRange').classList.toggle('visible', periodFilter === 'custom');
     renderTable();
-    if (activeView === 'profit') renderProfitTable();
   });
 });
 
@@ -7026,7 +6312,6 @@ document.getElementById('customFrom').addEventListener('change', e => {
   customFrom = e.target.value;
   if (periodFilter === 'custom') {
     renderTable();
-    if (activeView === 'profit') renderProfitTable();
   }
 });
 
@@ -7034,7 +6319,6 @@ document.getElementById('customTo').addEventListener('change', e => {
   customTo = e.target.value;
   if (periodFilter === 'custom') {
     renderTable();
-    if (activeView === 'profit') renderProfitTable();
   }
 });
 
@@ -7050,6 +6334,7 @@ function formatTabImportCountLabel(transactionCount, tradeCount) {
   return parts.join(' en ');
 }
 
+document.getElementById('importTargetSelect').addEventListener('change', renderImportTabSelect);
 document.getElementById('importFromTabBtn').addEventListener('click', () => {
   const importTabMsg = document.getElementById('importTabMsg');
   const sel = document.getElementById('importTabSelect');
@@ -7066,36 +6351,41 @@ document.getElementById('importFromTabBtn').addEventListener('click', () => {
     return;
   }
   const importLabel = formatTabImportCountLabel(sourceTransactions.length, sourceTrades.length);
-  if (!confirm(`${importLabel} importeren uit "${sourceTab.name}"?`)) return;
+  const targetTab = appState.tabs.find(t => t.id === document.getElementById('importTargetSelect').value);
+  if (!targetTab || targetTab.id === sourceTab.id) return;
+  if (!confirm(`${importLabel} van "${sourceTab.name}" naar "${targetTab.name}" kopiëren? "${sourceTab.name}" wordt daarna gearchiveerd.`)) return;
+  const openTabId = appState.activeTabId;
+  appState = setActiveTab(appState, targetTab.id);
   appState = appendTransactions(appState, sourceTransactions);
   appState = appendTrades(appState, sourceTrades);
+  if (openTabId !== sourceTab.id) appState = setActiveTab(appState, openTabId);
   appState = archiveTab(appState, sourceTab.id);
   saveToStorage();
   refreshView();
   showMessage(
     importTabMsg,
     'success',
-    `${importLabel} geïmporteerd uit "${sourceTab.name}".`,
+    `${importLabel} van "${sourceTab.name}" naar "${targetTab.name}" gekopieerd.`,
   );
   setTimeout(() => showMessage(importTabMsg), 4000);
   showMessage(tabMsg, 'success', `Tab "${sourceTab.name}" is gearchiveerd.`);
 });
 
 function refreshView() {
+  // What was being edited may be gone: deleted here, or changed on the server.
+  if (editingId !== null && !activeTransactions().some(transaction => transaction.id === editingId)) cancelEdit();
+  if (editingTradeId !== null && !(getActiveTabState(appState).trades || []).some(trade => trade.id === editingTradeId)) resetTradeDraft();
+  v2?.redraw();
   syncTopbarTitle();
   renderSetNamesReminder();
   renderCardPicksReminder();
   renderOwnImageUpdates();
   updateSortButtons();
-  setSectionCollapsed('transactions', collapsedSections.transactions);
-  setSectionCollapsed('profitTable', collapsedSections.profitTable);
-  setSectionCollapsed('profitCharts', collapsedSections.profitCharts);
   renderTabs();
   renderArchivedTabs();
   renderImportTabSelect();
   renderSummary();
   renderTable();
-  if (activeView === 'profit') renderProfitTable();
   if (activeView === 'analyse') renderAnalytics();
   if (activeView === 'trades') {
     renderTradeForm();
@@ -7160,8 +6450,9 @@ document.getElementById('deleteTabBtn').addEventListener('click', () => {
 document.getElementById('submitBtn').addEventListener('click', () => {
   const type = document.getElementById('fType').value;
   const amountRaw = document.getElementById('fAmount').value;
-  const description = document.getElementById('fDesc').value.trim();
   const hasCardName = document.getElementById('fHasCardName').checked;
+  const typedDescription = document.getElementById('fDesc').value.trim();
+  const description = hasCardName ? withLanguage(typedDescription, document.getElementById('fLanguage').value) : typedDescription;
   const isGraded = document.getElementById('fIsGraded').checked;
   const gradingCompany = isGraded ? document.getElementById('fGradingCompany').value : '';
   const gradingValue = isGraded ? document.getElementById('fGradingValue').value : '';
@@ -7170,6 +6461,8 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     : 1;
   const date = document.getElementById('fDate').value || todayISO();
   const images = draftImages.slice();
+  const [category, sealedType] = document.getElementById('fCategory').value.split(':');
+  const kind = category ? { category, sealedType } : {};
 
   showMessage(formMsg);
 
@@ -7198,7 +6491,7 @@ document.getElementById('submitBtn').addEventListener('click', () => {
     // null → let normalizeTransaction infer from description
     // '' → explicitly no card name (no inference)
     const cardName = hasCardName ? null : '';
-    const txnData = { type, amount, description, cardName, quantity, date, gradingCompany, gradingValue, images };
+    const txnData = { type, amount, description, cardName, quantity, date, gradingCompany, gradingValue, images, ...kind };
     appState = updateStoredTransaction(appState, editingId, txnData);
     saveToStorage();
     cancelEdit();
@@ -7220,6 +6513,7 @@ document.getElementById('submitBtn').addEventListener('click', () => {
         gradingValue,
         // Photos go with the first card of a split entry.
         images: index === 0 ? images : [],
+        ...kind,
       }));
       appState = appendTransactions(appState, txns);
     } else {
@@ -7234,11 +6528,14 @@ document.getElementById('submitBtn').addEventListener('click', () => {
         gradingCompany,
         gradingValue,
         images,
+        ...kind,
       });
     }
     saveToStorage();
     refreshView();
     setDraftImages([]);
+    setEntryCategory('');
+    document.getElementById('fLanguage').value = '';
     document.getElementById('fAmount').value = '';
     document.getElementById('fDesc').value = '';
     document.getElementById('fHasCardName').checked = false;
@@ -7254,6 +6551,29 @@ document.getElementById('submitBtn').addEventListener('click', () => {
   }
 });
 
+// ── category in the entry form ──
+document.getElementById('fLanguage').innerHTML = `<option value="">Uit de naam</option>${CARD_LANGUAGES.filter(([name]) => name !== 'English').map(([name, , label]) => `<option value="${name}">${label}</option>`).join('')}`;
+const entryCategory = document.getElementById('fCategory');
+entryCategory.innerHTML = `<option value="">Automatisch</option>${['singles', 'slabs', 'bulk'].map(key => `<option value="${key}:">${CATEGORY_LABELS[key]}</option>`).join('')}
+  <optgroup label="Sealed">${Object.entries(SEALED_LABELS).map(([key, label]) => `<option value="sealed:${key}">${label}</option>`).join('')}</optgroup>
+  <optgroup label="Kosten en overig">${['packaging', 'grading', 'shipping', 'surplus', 'commission', 'other'].map(key => `<option value="${key}:">${CATEGORY_LABELS[key]}</option>`).join('')}</optgroup>`;
+const costBoxes = [...document.querySelectorAll('[data-cost-category]')];
+function syncCostBoxes() {
+  document.getElementById('fCostRow').hidden = document.getElementById('fType').value !== TYPE_BUY;
+  costBoxes.forEach(box => { box.checked = entryCategory.value === box.dataset.costCategory; });
+}
+function setEntryCategory(value) {
+  entryCategory.value = value;
+  syncCostBoxes();
+}
+entryCategory.addEventListener('change', syncCostBoxes);
+document.getElementById('fType').addEventListener('change', () => {
+  // The tick boxes disappear for sales, so their choice has to go as well.
+  if (document.getElementById('fType').value !== TYPE_BUY && costBoxes.some(box => box.checked)) entryCategory.value = '';
+  syncCostBoxes();
+});
+costBoxes.forEach(box => box.addEventListener('change', () => setEntryCategory(box.checked ? box.dataset.costCategory : '')));
+
 function startEdit(transaction) {
   editingId = transaction.id;
   document.getElementById('formTitle').textContent = 'Bewerken';
@@ -7267,7 +6587,9 @@ function startEdit(transaction) {
   document.getElementById('fIsGraded').checked = Boolean(transaction.gradingCompany && transaction.gradingValue);
   document.getElementById('fGradingCompany').value = transaction.gradingCompany || '';
   document.getElementById('fDate').value = transaction.date;
+  document.getElementById('fLanguage').value = '';
   setDraftImages(normalizeTransactionImages(transaction.images));
+  setEntryCategory(transaction.category ? `${transaction.category}:${transaction.category === 'sealed' ? transaction.sealedType || 'other' : ''}` : '');
   syncDescriptionParsing();
   syncGradingParsing();
   if (transaction.gradingValue) {
@@ -7297,6 +6619,7 @@ function cancelEdit() {
   document.getElementById('fGradingValue').value = '';
   document.getElementById('fDate').value = todayISO();
   setDraftImages([]);
+  setEntryCategory('');
   syncDescriptionParsing();
   syncGradingParsing();
   showMessage(formMsg);
@@ -7340,22 +6663,35 @@ PHONE_LAYOUT.addEventListener('change', syncEntryFormToggle);
 syncEntryFormToggle();
 
 document.getElementById('clearBtn').addEventListener('click', () => {
-  if (!confirm('Alle tabs, transacties en trades wissen? Dit kan niet ongedaan worden gemaakt.')) return;
+  if (!confirm(`Alle tabs, transacties en trades wissen? Dit kan niet ongedaan worden gemaakt.${storage.mode === 'server' ? ' Voorraad, orders en grading blijven staan.' : ''}`)) return;
   appState = clearAllData();
+  cancelEdit();
   resetTradeDraft();
   closeTradeDetail();
   saveToStorage();
   refreshView();
-  showMessage(tabMsg, 'success', 'Alle data gewist.');
+  showMessage(tabMsg, 'success', 'Alle transacties en trades gewist.');
 });
 
-document.getElementById('exportBtn').addEventListener('click', () => {
-  const json = JSON.stringify(appState, null, 2);
+document.getElementById('exportBtn').addEventListener('click', async () => {
+  let content = appState;
+  if (storage.mode === 'server') {
+    // With the server: stock, orders and grading as well.
+    try {
+      const response = await fetch('api/v2/backup', { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      content = await response.json();
+    } catch {
+      showMessage(tabMsg, 'error', 'De back-up kon niet worden gemaakt. Controleer de verbinding met de server.');
+      return;
+    }
+  }
+  const json = JSON.stringify(content, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'profit-monitor-export.json';
+  link.download = `profit-monitor-${new Date().toLocaleDateString('sv-SE')}.json`;
   link.click();
   URL.revokeObjectURL(url);
 });
@@ -7373,8 +6709,20 @@ document.getElementById('xlsmFile').addEventListener('change', async function ha
 
   try {
     if (file.name.toLowerCase().endsWith('.json')) {
-      if (!confirm('Huidige workspace vervangen door deze JSON-back-up?')) return;
-      const restored = ensureAppState(JSON.parse(await file.text()));
+      const saved = JSON.parse(await file.text());
+      if (saved?.format) {
+        if (storage.mode !== 'server') throw new Error('Deze volledige back-up kun je alleen terugzetten op je eigen server.');
+        if (!confirm('Alles vervangen door deze back-up: transacties, trades, voorraad, orders, grading en instellingen?')) return;
+        const response = await fetch('api/v2/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved) });
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Terugzetten is niet gelukt.');
+        location.reload();
+        return;
+      }
+      if (!confirm('Alleen de transacties en trades vervangen door deze back-up? Voorraad, orders en grading blijven zoals ze nu zijn. Verkopen van geboekte orders die in de back-up ontbreken, zet de app er weer bij.')) return;
+      const restored = ensureAppState(saved);
+      cancelEdit();
+      resetTradeDraft();
+      storage.rebook = true;
       appState = restored;
       saveToStorage();
       refreshView();
@@ -7383,7 +6731,7 @@ document.getElementById('xlsmFile').addEventListener('change', async function ha
     }
 
     if (typeof JSZip === 'undefined') {
-      showMessage(importMsg, 'error', 'JSZip kon niet worden geladen. Controleer uw internetverbinding.');
+      showMessage(importMsg, 'error', 'JSZip kon niet worden geladen. Controleer je internetverbinding.');
       return;
     }
 
@@ -7588,11 +6936,6 @@ document.getElementById('searchInput').addEventListener('input', event => {
   renderTable();
 });
 
-document.getElementById('profitSearchInput').addEventListener('input', event => {
-  profitSearchQuery = event.target.value.toLocaleLowerCase('nl').trim();
-  if (activeView === 'profit') renderProfitTable();
-});
-
 function syncDescriptionParsing() {
   const hasCardName = document.getElementById('fHasCardName').checked;
   document.getElementById('fQuantityGroup').style.display = hasCardName ? '' : 'none';
@@ -7686,6 +7029,59 @@ dateInput.value = todayISO();
 syncDescriptionParsing();
 syncGradingParsing();
 await loadFromStorage();
+
+// ── inventory, orders and price screens (server only) ──
+v2 = createV2({
+  root: document.getElementById('v2View'),
+  esc: escHTML,
+  money: fmt,
+  date: formatDate,
+  thumb: name => `<span data-card-media="${escAttr(cardImageKey(name))}" data-card-name="${escAttr(name)}">${cardMediaInnerHTML(name)}</span>`,
+  media: name => `<span class="card-media" data-card-media="${escAttr(cardImageKey(name))}" data-card-name="${escAttr(name)}">${cardMediaInnerHTML(name)}</span>`,
+  go: goToView,
+  newEntry: () => {
+    cancelEdit();
+    setEntryFormOpen(true);
+    document.getElementById('fAmount').focus();
+  },
+  online: () => storage.mode === 'server',
+  getState: () => appState,
+  update: change => { appState = change(appState); saveToStorage(); renderTable(); },
+  // The exact card for "Name (SET 123)": TCGdex knows its Cardmarket product(s).
+  findProducts: async query => {
+    const reference = parseCardReference(query);
+    if (!reference.setCode || !reference.number) return [];
+    const found = await cardResolver.resolve(query, { setName: cardSetName(query) });
+    if (found.status !== 'found') return [];
+    const { id, lang = 'en', setName } = found.match;
+    const card = await (await fetch(`https://api.tcgdex.net/v2/${encodeURIComponent(lang)}/cards/${encodeURIComponent(id)}`)).json();
+    const products = new Map();
+    for (const variant of card.variants_detailed || []) {
+      const idProduct = variant.thirdParty?.cardmarket;
+      if (!idProduct || products.has(idProduct)) continue;
+      const details = [setName || card.set?.name, variant.type === 'reverse' && 'Reverse Holo', variant.size !== 'standard' && variant.size, ...(variant.stamp || []), variant.foil].filter(Boolean);
+      products.set(idProduct, { idProduct, name: query.trim(), category: details.join(' · '), trend: variant.pricing?.cardmarket?.trend ?? null });
+    }
+    return [...products.values()];
+  },
+  pull: pullServerChanges,
+  colors: CT,
+  chartOptions: legend => chartOptions(legend ? {
+    tooltipLabel: context => `${context.dataset.label}: ${fmt(context.parsed.y)}`,
+    plugins: { legend: { display: true, align: 'end', labels: { color: CT.text2, boxWidth: 14, boxHeight: 2 } } },
+    padding: { top: 0, right: 6 },
+  } : {}),
+  tabs: () => appState.tabs.filter(tab => !tab.archived).map(({ id, name }) => ({ id, name })),
+});
+// A picture that cannot be loaded leaves the plain card shape instead of a broken icon.
+document.addEventListener('error', event => {
+  if (event.target.matches?.('.card-frame > img')) event.target.style.visibility = 'hidden';
+}, true);
+document.addEventListener('click', event => {
+  const target = event.target.closest('[data-v2]');
+  if (target) goToView(target.dataset.v2);
+});
+document.body.classList.toggle('no-server', storage.mode !== 'server');
 refreshView();
 loadGradingLogos();
 
@@ -7707,6 +7103,13 @@ themeToggleBtn.addEventListener('click', () => {
   setActiveView(activeView);
 });
 syncThemeToggle();
+
+{
+  const wanted = location.hash.slice(1).replace(/^profit$/, 'cards').replace(/^(costs|advice|age)$/, 'stock');   // earlier addresses
+  const known = ['transactions', 'analyse', 'trades', 'trades-analysis', ...(storage.mode === 'server' ? V2_VIEWS : LOCAL_VIEWS)];
+  if (!IS_PREVIEW) setActiveView(known.includes(wanted) ? wanted : storage.mode === 'server' ? 'overview' : 'transactions');
+  if (storage.mode === 'server') v2.refresh();
+}
 
 // ── settings pop-up: import and back-up ──
 const settingsBackdrop = document.getElementById('settingsBackdrop');

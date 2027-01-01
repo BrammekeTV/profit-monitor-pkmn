@@ -13,13 +13,13 @@
 //   { status: 'ambiguous', candidates }   several fit → the user picks one
 //   { status: 'noimage', card }           the card is known, but no source has a picture
 //                                         → the user adds their own image to it
-//   { status: 'none' }                    nothing found
+//   { status: 'none' }                    nothing found (lang: the card's own language, when it is known)
 //   { status: 'error' }                   unreachable (try again later)
 // A match / candidate: { id, name, localId, setId, setName, image, lang, source }
 // where image is a base URL; cardImageUrl() turns it into a small or large image.
 // image is '' for a card that has no picture anywhere (picker and 'noimage' only).
 
-import { parseCardReference } from './profit-monitor-core.mjs';
+import { cardLanguage, languageCode, parseCardReference } from './profit-monitor-core.mjs';
 
 export const TCGDEX_API = 'https://api.tcgdex.net/v2';
 export const POKEMONTCG_IMAGES = 'https://images.pokemontcg.io';
@@ -90,6 +90,14 @@ export function namesMatch(wanted, found) {
   const b = simplify(found);
   if (!a || !b) return true;
   return a === b || a.startsWith(b) || b.startsWith(a);
+}
+
+// The language a name is written in, for searching by a name in that script.
+export function scriptLanguage(value = '') {
+  if (/[\u3040-\u30ff]/.test(value)) return 'ja';
+  if (/[\uac00-\ud7af]/.test(value)) return 'ko';
+  if (/[\u0e00-\u0e7f]/.test(value)) return 'th';
+  return /[\u3400-\u9fff]/.test(value) ? 'zh-tw' : '';
 }
 
 // Which sets a code means: by official code, TCGdex id, a known alias
@@ -366,6 +374,24 @@ export function createCardImageResolver({
     return null;
   }
 
+  // A card in an Asian language other than Japanese: first the card in that
+  // language. null = look further, which finds the Japanese card with the same
+  // number. Simplified Chinese sets are numbered differently, so there a card
+  // from another language would be the wrong one.
+  async function ownLanguageCard({ name, setCode, number }, sets, lang) {
+    if (!setCode || !number) return null;
+    const ids = [...new Set([...sets.asia.map(set => set.id), setCode])];
+    let known = null;
+    for (const id of ids) {
+      const card = await fetchTcgdexCard(lang, id, number);
+      if (!card) continue;
+      if (await tcgdexImageLoads(card)) return { status: 'found', match: card };
+      known ||= { ...card, name: card.name || name, image: '' };
+    }
+    if (lang !== 'zh-cn') return null;
+    return known ? { status: 'noimage', card: known } : { status: 'none', lang };
+  }
+
   async function lookup(cardName, { setName = '' } = {}) {
     const reference = parseCardReference(cardName);
     const { name, setCode, number } = reference;
@@ -375,6 +401,12 @@ export function createCardImageResolver({
 
     if (reference.originalSet) {
       return outcome(await classicCard(reference, table, setCode)) || { status: 'none' };
+    }
+
+    const lang = languageCode(cardLanguage(cardName));
+    if (lang && !['en', 'ja'].includes(lang)) {
+      const own = await ownLanguageCard(reference, sets, lang);
+      if (own) return own;
     }
 
     // 1. Set code + number: that exact card, from whichever source has it.
@@ -395,7 +427,11 @@ export function createCardImageResolver({
     if (!candidates.length) {
       candidates = (await searchByName('en', name, { exact: false })).filter(card => simplify(card.name) === simplify(name));
     }
-    if (!candidates.length && /[^\x00-\x7f]/.test(name)) candidates = await searchByName('ja', name);
+    const script = scriptLanguage(name);
+    // Chinese characters can also be a Japanese name.
+    for (const other of script === 'zh-tw' ? ['zh-tw', 'ja'] : script ? [script] : []) {
+      if (!candidates.length) candidates = await searchByName(other, name);
+    }
     if (sets.asia.length && !sets.en.length) return { status: 'none' }; // a Japanese set: an English card with that name would be wrong
 
     const setIds = sets.en.map(set => set.id);
@@ -412,7 +448,7 @@ export function createCardImageResolver({
   }
 
   async function resolve(cardName, options = {}) {
-    const key = `lookup:${String(cardName).trim().toLowerCase()}|${simplify(options.setName)}`;
+    const key = `lookup:${String(cardName).trim().toLowerCase()}|${simplify(options.setName)}${languageCode(cardLanguage(cardName)).replace(/^(en|ja)$/, '')}`;
     const cached = cacheGet(key, LOOKUP_TTL_MS);
     if (cached) return cached;
     if (inflight.has(key)) return inflight.get(key);
@@ -448,6 +484,14 @@ export function createCardImageResolver({
       const sets = findSets(table, first);
       const looksLikeCode = /\d|^[A-Z0-9-]+$/.test(first) && (!second || /\d/.test(second)) && parts.length <= 2;
       const known = [...sets.en, ...sets.asia];
+      if (looksLikeCode && !['en', 'ja'].includes(lang)) {
+        // That language first; its own sets only for simplified Chinese.
+        const ids = [...new Set([...sets.asia.map(set => set.id), first])];
+        const own = [];
+        for (const id of ids) own.push(...await browseSet(lang, id).catch(() => []));
+        const exact = own.filter(card => second && sameCardNumber(card.localId, second));
+        if (own.length || lang === 'zh-cn') return [...exact, ...own.filter(card => !exact.includes(card))];
+      }
       if (looksLikeCode && (known.length || second)) {
         const found = second ? await exactCard({ name, setCode: first, number: second }, table, sets) : { hits: [], noImage: [] };
         const exact = [...found.hits, ...found.noImage];
@@ -458,7 +502,7 @@ export function createCardImageResolver({
         const results = [...exact, ...rest];
         if (results.length) return results;
       }
-      const byName = await searchByName(lang === 'ja' ? 'ja' : 'en', text, { exact: false, allowNoImage: true });
+      const byName = await searchByName(lang === 'en' ? scriptLanguage(text) || 'en' : lang, text, { exact: false, allowNoImage: true });
       return byName.slice(0, MAX_CANDIDATES * 2);
     });
   }

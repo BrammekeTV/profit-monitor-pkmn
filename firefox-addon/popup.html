@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; --line: #ddd; --muted: #666; --accent: #c04c42; }
+  @media (prefers-color-scheme: dark) { :root { --line: #444; --muted: #aaa; --accent: #dc6b62; } }
+  body { width: 320px; margin: 0; padding: 16px; font: 14px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 16px; margin: 0 0 12px; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  input { box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+  button { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  p { margin: 10px 0 0; color: var(--muted); }
+  #status { color: inherit; } #status.error { color: var(--accent); } #status.ok { color: #2f9a5b; }
+  details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>Cardmarket-voorraad</h1>
+  <button class="primary" id="all">Hele voorraad importeren</button>
+  <button id="one">Alleen deze pagina</button>
+  <button id="stop" hidden>Stoppen</button>
+  <p id="status" role="status"></p>
+  <details id="settings">
+    <summary>Koppeling</summary>
+    <form id="form">
+      <label for="server">Adres van Profit Monitor</label>
+      <input id="server" type="url" placeholder="http://192.168.1.10:8080" required>
+      <label for="key">Koppelsleutel</label>
+      <input id="key" type="password" autocomplete="off" required>
+      <button>Opslaan en testen</button>
+    </form>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>

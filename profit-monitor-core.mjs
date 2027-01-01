@@ -2,6 +2,12 @@ export const STORAGE_KEY = 'profit-monitor-pkmn';
 export const DEFAULT_TAB_NAME = 'Default';
 export const TYPE_SELL = 'Verkocht';
 export const TYPE_BUY = 'Gekocht';
+// What a transaction is about; '' or absent = derived from its description.
+export const PRODUCT_CATEGORIES = ['singles', 'slabs', 'sealed', 'bulk', 'surplus', 'commission', 'packaging', 'grading', 'shipping', 'other'];
+export const SEALED_TYPES = ['booster-box', 'etb', 'bundle', 'booster', 'blister', 'tin', 'collection', 'deck', 'other'];
+// An order line as shown and booked: mails give the set apart from the name.
+// The card as the bookkeeping knows it, with set and number; else as the mail wrote it.
+export const orderLineName = line => line.sale?.cardName || (line.setName && !/\([^()]+\)\s*$/.test(line.name) ? `${line.name} (${line.setName})` : line.name);
 export const TRADE_SIDE_GIVEN = 'givenItems';
 export const TRADE_SIDE_RECEIVED = 'receivedItems';
 export const GRADING_COMPANY_OPTIONS = ['PSA', 'BGS', 'CGC', 'TAG'];
@@ -186,8 +192,9 @@ export function normalizeTabName(name) {
   return String(name ?? '').trim();
 }
 
+// Phones and Cardmarket write Team Rocket’s, a keyboard Team Rocket's.
 export function normalizeCardKey(cardName) {
-  return normalizeTabName(cardName).toLocaleLowerCase();
+  return normalizeTabName(cardName).toLocaleLowerCase().replace(/[’‘`´]/g, "'");
 }
 
 export function inferCardName(description = '') {
@@ -287,7 +294,22 @@ export function normalizeTransaction(transaction = {}, options = {}) {
     gradingValue,
     gradingLabel: getGradeLabel(gradingCompany, gradingValue),
     ...(images.length ? { images } : {}),
+    ...normalizeCategory(transaction),
   };
+}
+
+function normalizeCategory(raw) {
+  if (!PRODUCT_CATEGORIES.includes(raw?.category)) return {};
+  if (raw.category !== 'sealed') return { category: raw.category };
+  return { category: 'sealed', ...(SEALED_TYPES.includes(raw.sealedType) ? { sealedType: raw.sealedType } : {}) };
+}
+
+// The user's own category per product name, used for all its transactions and stock.
+function normalizeProductCategories(raw) {
+  const entries = Object.entries(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {})
+    .map(([key, value]) => [key.slice(0, 300), { sealedType: '', ...normalizeCategory(value) }])
+    .filter(([key, value]) => key && value.category);
+  return entries.length ? { productCategories: Object.fromEntries(entries) } : {};
 }
 
 // ── Images attached to a transaction (photos of sealed product, accessories…) ──
@@ -522,7 +544,7 @@ export function ensureAppState(rawState, options = {}) {
 
   const legacyTrades = Array.isArray(parsed?.trades) ? parsed.trades : [];
   const { tabs } = normalizeTabs(parsed?.tabs, { ...options, legacyTrades });
-  const setNameFields = { ...normalizeSetNameFields(parsed), ...normalizeCardImageFields(parsed) };
+  const setNameFields = { ...normalizeSetNameFields(parsed), ...normalizeCardImageFields(parsed), ...normalizeProductCategories(parsed?.productCategories) };
 
   if (!tabs.length) {
     const defaultTab = createTab(DEFAULT_TAB_NAME, {
@@ -1280,7 +1302,7 @@ export const SET_NAMES = Object.freeze({
   PR: 'Promos',
   DPPR: 'DP Black Star Promos',
   CLV: 'Pokémon Trading Card Game Classic: Venusaur & Lugia ex Deck',
-  CBB3C: 'Gem Pack Vol. 3',
+  CSV5C: 'Dark Crystal Blaze',
   // Japanese/Korean sets, by their Japanese set name in English
   EC1: 'Base Expansion Pack',
   MFO: 'Mystery of the Fossils',
@@ -1317,11 +1339,60 @@ const NUMBER_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Sev
 // Brackets that are clearly not a set — "(Reverse Holo)", "(Korean)" — are
 // skipped: a code needs a card number after it, or must be all caps/digits.
 export function extractSetCode(cardName = '') {
-  for (const match of String(cardName ?? '').matchAll(/\(([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)((?:\s+[^\s()]+)*)\s*\)/g)) {
+  for (const match of String(cardName ?? '').matchAll(/\(([A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*)((?:\s+[^\s()]+)*)\s*\)/g)) {
     const [, code, rest] = match;
     if (/\d/.test(rest) || /^[A-Z0-9]+$/.test(code)) return code;
   }
   return '';
+}
+
+// ── Card languages ──────────────────────────────────────────────────────
+// Cardmarket's name for the language, the code of the card database, the Dutch
+// label, and every way it is written in names, mails and the stock pages.
+export const CARD_LANGUAGES = [
+  ['English', 'en', 'Engels', /^(english|engels|englisch|anglais|inglese|inglés|en)$/i],
+  ['French', '', 'Frans', /^(french|frans|französisch|français|francese|francés|fr)$/i],
+  ['German', '', 'Duits', /^(german|duits|deutsch|allemand|tedesco|alemán|de)$/i],
+  ['Spanish', '', 'Spaans', /^(spanish|spaans|spanisch|espagnol|spagnolo|español|es)$/i],
+  ['Italian', '', 'Italiaans', /^(italian|italiaans|italienisch|italien|italiano|it)$/i],
+  ['Portuguese', '', 'Portugees', /^(portuguese|portugees|portugiesisch|portugais|portoghese|portugués|pt)$/i],
+  ['Japanese', 'ja', 'Japans', /^(japanese|japans|japanisch|japonais|giapponese|japonés|jp|ja|日本語)$/i],
+  ['Korean', 'ko', 'Koreaans', /^(korean|koreaans|koreanisch|coréen|coreano|ko|kr|한국어)$/i],
+  ['S-Chinese', 'zh-cn', 'Chinees (vereenvoudigd)', /^(s[- ]?chinese|simplified chinese|chinese simplified|s[- ]?chinees|vereenvoudigd chinees|chinees vereenvoudigd|chinesisch vereinfacht|vereinfachtes chinesisch|chinois simplifié|zh-cn|cn|简体中文|简中)$/i],
+  ['T-Chinese', 'zh-tw', 'Chinees (traditioneel)', /^(t[- ]?chinese|traditional chinese|chinese traditional|t[- ]?chinees|traditioneel chinees|chinees traditioneel|chinesisch traditionell|traditionelles chinesisch|chinois traditionnel|zh-tw|zh-hk|tw|繁體中文|繁中)$/i],
+  ['Thai', 'th', 'Thais', /^(thai|thais|thailändisch|thaï|tailandese|tailandés|ภาษาไทย)$/i],
+  ['Indonesian', 'id', 'Indonesisch', /^(indonesian|indonesisch|indonésien|indonesiano|indonesio|bahasa indonesia)$/i],
+  ['Dutch', '', 'Nederlands', /^(dutch|nederlands|niederländisch|nl)$/i],
+  ['Polish', '', 'Pools', /^(polish|pools|polnisch|pl)$/i],
+  ['Russian', '', 'Russisch', /^(russian|russisch|russe|russo|ruso|ru)$/i],
+];
+const PLAIN_CHINESE = /^(chinese|chinees|chinesisch|chinois|cinese|chino|zh|中文)$/i;
+// Simplified Chinese sets have codes of their own: CSV5C, CBB3C, CSM1aC, SV-P/CS.
+const SIMPLIFIED_CHINESE_SET = /^(?:C(?:S|BB)[A-Za-z0-9.]*C|151C|.+\/CS)$/i;
+
+// "Chinese" alone is one of two languages; the set tells which.
+export function normalizeLanguage(value, setCode = '') {
+  const text = String(value ?? '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (PLAIN_CHINESE.test(text)) return !setCode || SIMPLIFIED_CHINESE_SET.test(setCode) ? 'S-Chinese' : 'T-Chinese';
+  return CARD_LANGUAGES.find(([, , , pattern]) => pattern.test(text))?.[0] || '';
+}
+export const languageLabel = name => CARD_LANGUAGES.find(([language]) => language === name)?.[2] || name || '';
+export const languageCode = name => CARD_LANGUAGES.find(([language]) => language === name)?.[1] || '';
+
+// The language in a card name: "Steelix (m1L 073) (Korean)", or a Chinese set.
+export function cardLanguage(cardName = '') {
+  const setCode = extractSetCode(cardName);
+  for (const [, tag] of String(cardName ?? '').matchAll(/\(([^()]+)\)/g)) {
+    const language = normalizeLanguage(tag, setCode);
+    if (language) return language;
+  }
+  return SIMPLIFIED_CHINESE_SET.test(setCode) ? 'S-Chinese' : '';
+}
+
+// Adds the language to every card in a description that does not name one yet.
+export function withLanguage(description, language) {
+  if (!language || language === 'English') return description;
+  return String(description).split('\n').map(line => (!line.trim() || cardLanguage(line) ? line : line.trimEnd().replace(/(\s+#\d+)?$/, order => ` (${language})${order}`))).join('\n');
 }
 
 export function getBuiltInSetName(code = '') {
@@ -1341,6 +1412,8 @@ export function getSetName(code = '', customNames = {}) {
   }
   const mcdonalds = /^MCD(\d{2})$/.exec(value);
   if (mcdonalds) return `McDonald's Collection 20${mcdonalds[1]}`;
+  const gemPack = /^CBB(\d+)C$/.exec(value);
+  if (gemPack) return `Gem Pack Vol. ${gemPack[1]}`;
   // Any set can be prefixed with a lowercase x for its "Additionals".
   if (value.length > 1 && value[0] === 'x') {
     const base = getSetName(value.slice(1), customNames);
@@ -1350,7 +1423,7 @@ export function getSetName(code = '', customNames = {}) {
 }
 
 // ── User-entered set names ──────────────────────────────────────────────
-export const SET_CODE_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
+export const SET_CODE_PATTERN = /^[A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*$/;
 export const SET_NAMES_REMINDER_DAYS = 30;
 const SET_NAME_MAX_LENGTH = 120;
 
@@ -1426,9 +1499,8 @@ export function formatSetNamesForExport(setNames = {}) {
 // Sales per set, built on the per-card FIFO rows so profit matches the
 // "Winst per kaart" view. Only sets with at least one sale are returned,
 // best-selling (highest revenue) first.
-export function computeSetSales(transactions = [], customNames = {}) {
+export function computeSetSales(transactions = [], customNames = {}, cardRows = computeProfitByCard(transactions.filter(transaction => !isBulkTransaction(transaction)))) {
   const sets = new Map();
-  const cardRows = computeProfitByCard(transactions.filter(transaction => !isBulkTransaction(transaction)));
 
   for (const row of cardRows) {
     if (!row.soldQty) continue;

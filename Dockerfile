@@ -14,7 +14,9 @@ WORKDIR /app
 # tzdata so TZ is honoured (daily backup file names follow local time)
 RUN apk add --no-cache tzdata
 
-COPY server.mjs index.html profit-monitor-core.mjs card-images.mjs ./
+COPY server.mjs index.html profit-monitor-core.mjs card-images.mjs inventory-core.mjs order-mail.mjs result-core.mjs grading-core.mjs ./
+COPY server ./server
+COPY v2 ./v2
 COPY assets ./assets
 COPY data ./data
 

@@ -6,6 +6,23 @@ A profit tracker for Pokémon TCG trading. Use it straight from GitHub Pages (da
 
 **[→ Open the app](https://brammeketv.github.io/profit-monitor-pkmn/)**
 
+## New in v2 (self-hosted only)
+
+Setup, in Dutch: **[V2.md](V2.md)**.
+
+- **Inventory** with purchase price, asking price, Cardmarket trend price, value and days in stock
+- **Firefox add-on** (`firefox-addon/`) that imports your own Cardmarket offers
+- **Orders from an Outlook folder**, booked automatically when everything adds up; the rest waits for review
+- **Daily Cardmarket trend prices** from Cardmarket's public price guide
+- **One stock table** with purchase prices typed in place, and filters for price advice, slow-moving stock, set and language
+- **Card languages**: Chinese (simplified and traditional), Korean, Japanese, Thai and Indonesian next to the European ones
+- **Every list** sorts, totals and exports to CSV
+- **Profit breakdown**: singles, slabs, sealed and bulk against their purchase price, then Cardmarket surplus, commission, packaging and postage
+- **Grading submissions**: follow cards to the grader and back, with the fee, the grade and the return per card
+- **Categories**, with sealed types recognised by name and sorted in bulk; packaging purchases spread over orders
+
+Data: `inventory.json` (stock, orders, grading, history), `mail.json` (Outlook sign-in, keep private) and `cardmarket/` (price files) next to `profit-monitor.json`.
+
 ## Features
 
 - View all buy/sell transactions with a live profit/loss summary
@@ -55,7 +72,7 @@ The browser app now stores a workspace object:
 }
 ```
 
-Existing users with the original single transaction array are migrated automatically into a default tab on first load. Use the **JSON exporteren** button to download a full workspace backup, and import that JSON later to restore every tab.
+Existing users with the original single transaction array are migrated automatically into a default tab on first load. Use the **Back-up downloaden** button to download a full workspace backup, and import that JSON later to restore every tab.
 
 Trades blijven volledig gescheiden van transacties: ze tellen alleen mee in **Trades** en **Trades - Analyse**, niet in omzet/winst van de bestaande verkoopanalyse.
 
