@@ -263,6 +263,18 @@ test('purchase prices for many cards are saved together or not at all', async ()
   } finally { await app.stop(); fake.stop(); }
 });
 
+test('an order of which only the surplus has the number was typed in before', async () => {
+  const app = await start();
+  try {
+    const row = (id, type, amount, description, cardName = '') => ({ id, type, amount, cardName, description, quantity: 1, date: '2026-12-31' });
+    const transactions = [row(1, 'Verkocht', 12, card.name, card.name), row(2, 'Gekocht', -0.35, 'Overschot Cardmarket\n#1111111')];
+    await app.call('PUT', 'state', { state: { tabs: [{ id: 't1', name: 'Main', transactions }], activeTabId: 't1' }, baseRevision: 0 });
+    const { body: view } = await app.call('POST', 'v2/orders', { content: mail('1111111', ['1x Charizard ex (OBF 125) - NM - English - 12,00 EUR'], '12,00') });
+    assert.equal(view.orders[0].status, 'existing');
+    assert.equal((await app.call('GET', 'state')).body.state.tabs[0].transactions.length, 2);
+  } finally { await app.stop(); }
+});
+
 test('own rows with an order number stay, and booked sales survive an older copy', async () => {
   const app = await start();
   try {
