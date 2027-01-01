@@ -30,6 +30,11 @@ const ordersOf = transaction => extractCardmarketOrderIds(transaction.descriptio
 const isSaleOf = (row, orderId) => row.type === 'Verkocht' && !FEE_CATEGORIES.includes(row.category)
   && !/overschot|commissie/i.test(row.description) && ordersOf(row).includes(orderId);
 
+// Typed in by hand before this app read the order: the sale, or only its
+// surplus while the sale was noted without the number. A label or refund is not.
+const isKnown = (row, orderId) => ordersOf(row).includes(orderId)
+  && (isSaleOf(row, orderId) || FEE_CATEGORIES.includes(row.category) || /overschot|commissie/i.test(row.description));
+
 // Repeatable: running it twice on the same state changes nothing the second time.
 export function applyOperation(rawState, operation) {
   if (operation.kind.startsWith('grading')) return applyGrading(rawState, operation);
@@ -264,7 +269,7 @@ export function createInventoryService({ file, writeAtomic, backup = async () =>
     assess(order);
     if (!order.id) throw fail(400, 'Vul eerst het ordernummer in');
     if (!order.lines.length) throw fail(400, 'Deze order heeft geen kaarten');
-    if (transactions().some(row => isSaleOf(row, order.id))) {
+    if (transactions().some(row => isKnown(row, order.id))) {
       order.status = 'existing';
       order.rawText = '';
       return;
@@ -361,7 +366,7 @@ export function createInventoryService({ file, writeAtomic, backup = async () =>
       rawText: String(mail.text || '').slice(0, 60000), source: manual ? 'manual' : 'mail',
     };
     data.orders.push(order);
-    if (order.id && transactions().some(row => isSaleOf(row, order.id))) {
+    if (order.id && transactions().some(row => isKnown(row, order.id))) {
       order.status = 'existing';
       order.rawText = '';
       return order;
