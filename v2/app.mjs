@@ -1,7 +1,7 @@
 // Screens for the worklist, stock, orders, results and settings. Every list is a
 // table that can be searched, sorted, totalled and exported.
 // All figures come ready-made from the server (GET /api/v2/overview).
-import { CATEGORY_LABELS, SEALED_LABELS, classifyItem, computeResult, productKey, productOverview, saleCosts, setProductCategory } from '../result-core.mjs';
+import { CATEGORY_LABELS, SEALED_LABELS, classifyItem, computeResult, productKey, productOverview, saleCosts, setProductCategory, spendingOverview } from '../result-core.mjs';
 import { CARD_LANGUAGES, cardLanguage, formatGrade, languageLabel, orderLineName } from '../profit-monitor-core.mjs';
 import { spreadCosts } from '../inventory-core.mjs';
 import { gradingSwaps } from '../grading-core.mjs';
@@ -32,7 +32,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
   let chart = null;
   let dialogChart = null;
   let dialogKey = null;
-  const ui = { search: '', filter: 'all', kind: 'all', set: 'all', language: 'all', limit: PAGE, sorts: {}, orders: '', orderSearch: '', period: new Date().getDate() > 7 ? 'month' : 'last', tab: '', cardSearch: '', sortFilter: 'open', sortSearch: '', costMode: 'each', costAmount: '', costDate: '' };
+  const ui = { chart: 'balance', search: '', filter: 'all', kind: 'all', set: 'all', language: 'all', limit: PAGE, sorts: {}, orders: '', orderSearch: '', period: new Date().getDate() > 7 ? 'month' : 'last', tab: '', cardSearch: '', sortFilter: 'open', sortSearch: '', costMode: 'each', costAmount: '', costDate: '' };
   let listings = {};          // what each table on screen shows, for the export
   const picked = new Set();   // product keys ticked on the sorting screen
   const costing = { list: [], picked: new Set(), undo: null, last: null, queue: Promise.resolve() };
@@ -45,6 +45,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
   installInfo();
 
   const money = value => (value === null || value === undefined ? '<span class="dim">–</span>' : value < 0 ? `<span class="neg">${esc(fmtMoney(value))}</span>` : esc(fmtMoney(value || 0)));   // never "-0,00"
+  const costs = value => (Math.round((value || 0) * 100) < 0 ? `<span class="pos">${esc(fmtMoney(value))}</span>` : money(value === null || value === undefined ? value : Math.max(0, value)));   // costs below zero are money gained
   const signed = value => (value === null || value === undefined ? '<span class="dim">–</span>' : `<span class="${value < 0 ? 'neg' : value > 0 ? 'pos' : ''}">${value > 0 ? '+' : ''}${esc(fmtMoney(value || 0))}</span>`);
   const percent = value => `${value > 0 ? '+' : ''}${Math.round(value)}%`;
   const signedPercent = value => `<span class="${value < 0 ? 'neg' : value > 0 ? 'pos' : ''}">${percent(value)}</span>`;
@@ -221,7 +222,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     buyer: plain('Koper', order => order.buyer),
     products: column('Producten', order => orderCards(order), order => `<div class="v2-card">${order.lines.slice(0, 3).map(line => smallPicture(line.sale?.cardName || line.name)).join('')}<span class="clip wide" title="${esc(orderCards(order))}">${esc(orderCards(order))}</span></div>`),
     articles: amount('Artikelen', order => order.result.articles),
-    orderFees: amount('Kosten', order => order.result.articles - order.result.payout),
+    orderFees: column('Kosten', order => order.result.articles - order.result.payout, order => costs(order.result.articles - order.result.payout), 'num', { sum: 'costs' }),
     orderCost: amount('Inkoop', order => order.result.cost),
     net: column('Netto', order => order.result.net, order => signed(order.result.net), 'num', { sum: 'signed' }),
     status: column('Status', order => statusText(order), order => statusTag(order)),
@@ -274,7 +275,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     return keys.map((key, index) => {
       const { sum, read, cls } = COLUMNS[key];
       const total = sum && rows.reduce((value, row) => value + (read(row) || 0), 0);
-      return `<td class="${cls}">${index === first ? `Totaal (${rows.length})` : sum === 'money' ? money(total) : sum === 'signed' ? signed(total) : sum ? total : ''}</td>`;
+      return `<td class="${cls}">${index === first ? `Totaal (${rows.length})` : sum === 'money' ? money(total) : sum === 'costs' ? costs(total) : sum === 'signed' ? signed(total) : sum ? total : ''}</td>`;
     }).join('');
   }
   const moreButton = count => (count > ui.limit ? `<button type="button" class="v2-btn v2-more" data-do="more">Meer tonen (${count - ui.limit})</button>` : '');
@@ -310,6 +311,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
   const monthTable = (list, months) => listTable(list, monthRows(months), ['month', 'monthSold', 'monthBought', 'monthOther', 'monthBalance', 'monthNet'], { sort: 'month' });
   const monthNote = '<p class="v2-note">Saldo is al het geld dat binnenkwam min alles wat eruit ging. Winst op verkopen rekent alleen de inkoop van wat verkocht is.</p>';
   // One column per month around a shared zero line; the value stands on the column.
+  const CHARTS = { balance: 'Saldo', net: 'Winst op verkopen' };
   function columns(months, key, label) {
     if (!months.length) return '<p class="v2-note">Nog geen verkopen of aankopen.</p>';
     const values = months.map(month => month[key] || 0);
@@ -336,18 +338,14 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       return `<tr class="link" data-do="tab" data-value="${esc(tab.id)}"><td><button type="button" class="name">${esc(tab.name)}</button> ${mark}</td><td class="num">${tab.transactions.length}</td><td class="num">${(tab.trades || []).length}</td><td class="num">${money(soldIn(result))}</td><td class="num">${money(result.invested)}</td><td class="num">${signed(result.balance)}</td></tr>`;
     }).join('')}</tbody></table></section>`;
   }
-  // Where the value of the stock sits: a few dear cards, or a lot of small ones.
-  function priceBands(items) {
-    const bands = [['€ 50 en meer', 50], ['€ 20 tot € 50', 20], ['€ 5 tot € 20', 5], ['€ 1 tot € 5', 1], ['Onder € 1', -Infinity]].map(([label, from]) => ({ label, from, pieces: 0, cost: 0, value: 0 }));
-    for (const item of items) {
-      const band = bands.find(({ from }) => (item.value || 0) >= from);
-      band.pieces += item.quantity; band.value += (item.value || 0) * item.quantity; band.cost += (item.unitCost || 0) * item.quantity;
-    }
-    const total = bands.reduce((sum, band) => sum + band.value, 0) || 1;
-    return `<table class="v2-table"><thead><tr><th><span>Waarde per stuk</span></th><th class="num"><span>Stuks</span></th><th><span>Deel van de waarde</span></th><th class="num"><span>Ingekocht</span></th><th class="num"><span>Waarde</span></th></tr></thead><tbody>${bands.map(band => {
-      const part = Math.round(band.value / total * 100);
-      return `<tr><td>${band.label}</td><td class="num">${band.pieces}</td><td><span class="v2-share"><i><b style="width:${part}%"></b></i>${part}%</span></td><td class="num">${money(band.cost)}</td><td class="num">${money(band.value)}</td></tr>`;
-    }).join('')}</tbody></table>`;
+  // What the money was spent on, each as a part of the total.
+  function spending() {
+    const { total, rows } = spendingOverview(transactionsOf(mainTab()?.id), rules());
+    if (!rows.length) return '<p class="v2-note">Nog geen uitgaven.</p>';
+    const months = [periodRange('last').from.slice(0, 7), today().slice(0, 7)];
+    const spent = value => (value ? money(value) : money(null));
+    const part = share => (share > 0 && share < 0.005 ? '&lt;1%' : `${Math.round(share * 100)}%`);
+    return `<table class="v2-table v2-spending"><thead><tr><th><span>Uitgegeven aan</span></th><th><span>Deel</span></th>${months.map(month => `<th class="num"><span>${esc(monthName(month, { month: 'long' }))}</span></th>`).join('')}<th class="num"><span>Totaal</span></th></tr></thead><tbody>${rows.map(row => `<tr><td>${esc(row.label)}</td><td><span class="v2-share"><i><b style="width:${(row.share * 100).toFixed(1)}%"></b></i><em>${part(row.share)}</em></span></td>${months.map(month => `<td class="num">${spent(row.months[month])}</td>`).join('')}<td class="num">${money(row.total)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Totaal</td>${months.map(month => `<td class="num">${spent(rows.reduce((sum, row) => sum + (row.months[month] || 0), 0))}</td>`).join('')}<td class="num">${money(total)}</td></tr></tfoot></table>`;
   }
   const stockLabel = result => (result.stockChange > 0 ? 'Uit voorraad vrijgekomen' : 'In voorraad gestoken');
 
@@ -448,17 +446,13 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
           ${explained('asking', box(`<span class="pair"><span>Te koop voor<strong>${money(summary.asking)}</strong>${since('asking')}</span><span>Waard volgens trend<strong>${money(summary.value)}</strong>${since('value')}</span></span><small>${Math.abs(gap) >= 0.01 ? `Trend ligt ${versus(gap, asked)} dan je vraagprijzen` : both.length ? 'Trend is gelijk aan je vraagprijzen' : 'Nog niets om te vergelijken'}</small>`, 'todo', 'stock:all'), 'wide')}
           ${tile('Bij de grader', plural(away.reduce((total, submission) => total + submission.pieces, 0), 'kaart', 'kaarten'), plural(away.length, 'inzending', 'inzendingen'), 'go', 'grading')}
         </div>
-        <h2 class="v2-heading">Wacht op jou</h2>
-        <div class="v2-tiles counts">${waiting.map(([total, label, note, target, filter, urgent]) => tile(label, total, note, 'todo', `${target}:${filter}`, total ? urgent ? 'urgent' : '' : 'done')).join('')}</div>
-        <div class="v2-split even">
-          ${block(`Saldo per maand ${info('saldo')}`, columns(months, 'balance', 'Saldo'), button('Als tabel', 'month', 'small', 'all'))}
-          ${block(`Winst op verkopen per maand ${info('net')}`, columns(months, 'net', 'Winst op verkopen'), button('Als tabel', 'month', 'small', 'all'))}
-        </div>
+        <div class="v2-waiting"><h2>Wacht op jou</h2>${waiting.map(([total, label, note, target, filter, urgent]) => `<button type="button" class="v2-chip ${total ? urgent ? 'urgent' : '' : 'done'}" data-do="todo" data-value="${target}:${filter}" title="${esc(note)}">${label} <b>${total}</b></button>`).join('')}</div>
         <div class="v2-split even"><div>
           ${handle.length ? block('Te controleren', orderTable('te-controleren', handle, keys)) : ''}
           ${block('Bestellingen', `<table class="v2-table v2-mini">${group('Te verzenden', ship, 'ship', ship.length > 1 ? button('Alles verzonden', 'orders-shipped', 'small') : '')}${group('Onderweg', transit, 'transit')}</table>`)}
         </div><div>
-          ${block('Voorraad naar prijs', items.length ? priceBands(items) : noStock())}
+          ${block(`Per maand ${info(ui.chart === 'net' ? 'net' : 'saldo')}`, columns(months, ui.chart, CHARTS[ui.chart]), `<div class="v2-actions">${Object.entries(CHARTS).map(([key, label]) => chip(label, 'chart', key, ui.chart === key)).join('')}${button('Als tabel', 'month', 'small', 'all')}</div>`)}
+          ${block(`Kosten ${info('spending')}`, spending())}
         </div></div>`;
     },
 
@@ -548,7 +542,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const result = resultFor(ui.period, chosenTab());
       const { shipping, unassigned } = result;
       const uncosted = result.rows.reduce((total, row) => total + row.uncostedRevenue, 0);
-      const line = row => `<tr><td>${CATEGORY_LABELS[row.category]}</td><td class="num">${isProduct(row) ? row.sold : ''}</td><td class="num">${money(row.revenue)}</td><td class="num">${money(row.cost)}</td><td class="num">${signed(row.result)}</td><td class="num">${row.revenue > 0 && isProduct(row) ? signedPercent(row.result / row.revenue * 100) : ''}</td><td class="num">${row.stock ? money(row.purchases) : ''}</td></tr>`;
+      const line = row => `<tr><td>${CATEGORY_LABELS[row.category]}</td><td class="num">${isProduct(row) ? row.sold : ''}</td><td class="num">${money(row.revenue)}</td><td class="num">${costs(row.cost)}</td><td class="num">${signed(row.result)}</td><td class="num">${row.revenue > 0 && isProduct(row) ? signedPercent(row.result / row.revenue * 100) : ''}</td><td class="num">${row.stock ? money(row.purchases) : ''}</td></tr>`;
       const used = result.rows.filter(row => row.entries);
       listings.categorieen = { head: ['Categorie', 'Aantal verkocht', 'Opbrengst', 'Inkoop of kosten', 'Resultaat', 'Ingekocht'], rows: used.map(row => [CATEGORY_LABELS[row.category], isProduct(row) ? row.sold : null, row.revenue, row.cost, row.result, row.stock ? row.purchases : null]) };
       const block = (label, body, action = '') => `<section class="v2-block"><header><h2>${label}</h2>${action}</header>${body}</section>`;
