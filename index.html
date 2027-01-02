@@ -2021,7 +2021,7 @@
     .set-name.unknown { color: var(--muted); font-weight: 400; font-style: italic; }
     /* Share bars: the same green as gains in the charts. */
     .set-share { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
-    .set-share > span { display: block; height: 100%; border-radius: 2px; background: var(--chart-bar); }
+    .set-share > span { display: block; height: 100%; border-radius: 2px; background: var(--chart-plain); }
     .set-table tr.top-1 .set-col-rank { color: var(--graded); font-weight: 700; }
     .set-more {
       display: flex;
@@ -2933,7 +2933,7 @@
           <span class="stat-value negative" id="totalBought">—</span>
         </div>
         <div class="stat">
-          <span class="stat-label" title="Alles wat binnenkwam min alles wat eruit ging, ook voor kaarten die je nog hebt">Saldo</span>
+          <span class="stat-label">Saldo <button type="button" class="v2-info" data-info="saldo" aria-label="Uitleg: Saldo">i</button></span>
           <span class="stat-value neutral" id="profit">—</span>
         </div>
         <div class="stat">
@@ -3105,7 +3105,7 @@
           <div class="trade-result-row"><span>Waarde gegeven</span><strong id="tradeResultGiven">€0,00</strong></div>
           <div class="trade-result-row"><span>Waarde ontvangen</span><strong id="tradeResultReceived">€0,00</strong></div>
           <div class="trade-result-row"><span>Verschil</span><strong id="tradeResultDifference">€0,00</strong></div>
-          <div class="trade-result-row"><span>ROI</span><strong id="tradeResultRoi">0%</strong></div>
+          <div class="trade-result-row"><span>ROI <button type="button" class="v2-info" data-info="roi" aria-label="Uitleg: ROI">i</button></span><strong id="tradeResultRoi">0%</strong></div>
         </div>
 
         <div class="trade-actions-row">
@@ -3126,7 +3126,7 @@
               <th>Waarde gegeven</th>
               <th>Waarde ontvangen</th>
               <th>Verschil</th>
-              <th>ROI</th>
+              <th>ROI <button type="button" class="v2-info" data-info="roi" aria-label="Uitleg: ROI">i</button></th>
               <th></th>
             </tr>
           </thead>

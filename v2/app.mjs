@@ -7,6 +7,7 @@ import { spreadCosts } from '../inventory-core.mjs';
 import { gradingSwaps } from '../grading-core.mjs';
 import { downloadCsv } from './csv.mjs';
 import { createGrading } from './grading.mjs';
+import { info, installInfo } from './terms.mjs';
 
 // These only need the transactions, so they also work without a server.
 export const LOCAL_VIEWS = ['result', 'cards', 'sort'];
@@ -41,10 +42,12 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
   const toast = Object.assign(document.createElement('div'), { className: 'v2-toast', hidden: true });
   toast.setAttribute('role', 'status');
   document.body.append(dialog, toast);
+  installInfo();
 
-  const money = value => (value === null || value === undefined ? '<span class="dim">–</span>' : esc(fmtMoney(value || 0)));   // never "-0,00"
+  const money = value => (value === null || value === undefined ? '<span class="dim">–</span>' : value < 0 ? `<span class="neg">${esc(fmtMoney(value))}</span>` : esc(fmtMoney(value || 0)));   // never "-0,00"
   const signed = value => (value === null || value === undefined ? '<span class="dim">–</span>' : `<span class="${value < 0 ? 'neg' : value > 0 ? 'pos' : ''}">${value > 0 ? '+' : ''}${esc(fmtMoney(value || 0))}</span>`);
   const percent = value => `${value > 0 ? '+' : ''}${Math.round(value)}%`;
+  const signedPercent = value => `<span class="${value < 0 ? 'neg' : value > 0 ? 'pos' : ''}">${percent(value)}</span>`;
   const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
   const when = iso => (iso ? new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nog niet');
   const input = (name, value, extra = '') => `<input class="v2-input" name="${name}" value="${esc(value ?? '')}" ${extra}>`;
@@ -103,6 +106,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     const day = date => date.toLocaleDateString('sv-SE');
     const year = now.getFullYear();
     const month = now.getMonth();
+    if (typeof period === 'object') return period;
     if (MONTH.test(period)) return { from: `${period}-01`, to: `${period}-31` };
     if (period === 'month') return { from: day(new Date(year, month, 1)), to: day(new Date(year, month + 1, 0)) };
     if (period === 'last') return { from: day(new Date(year, month - 1, 1)), to: day(new Date(year, month, 0)) };
@@ -110,6 +114,15 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     if (period === 'year') return { from: `${year}-01-01`, to: `${year}-12-31` };
     return {};
   }
+  const shortDay = date => new Date(`${date}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  // "+€ 12,00 (+5%)" against an earlier figure. Plain: more is neither good nor bad.
+  function change(now, before, { plain = false, format = fmtMoney } = {}) {
+    const step = Math.round(((now || 0) - (before || 0)) * 100) / 100;
+    if (!step) return '<span class="v2-delta">gelijk</span>';
+    const share = before ? step / Math.abs(before) * 100 : null;
+    return `<span class="v2-delta ${plain ? '' : step < 0 ? 'neg' : 'pos'}">${step > 0 ? '▲ +' : '▼ '}${esc(format(step))}${share !== null && Math.abs(share) < 1000 ? ` (${percent(share)})` : ''}</span>`;
+  }
+
   const resultFor = (period, tab = mainTab()?.id) => computeResult(transactionsOf(tab), { rules: rules(), orders: tab === 'all' || tab === mainTab()?.id ? data?.orders || [] : [], trades: tradesOf(tab), ...periodRange(period) });
 
   function accept(next) {
@@ -178,7 +191,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     revenue: amount('Opbrengst', row => row.revenue),
     soldCost: column('Inkoop', row => row.cost, row => (row.uncosted ? `<span class="v2-tag warn" title="Van ${row.uncosted} van de ${row.quantity} is geen aankoop bekend">onbekend</span> ` : '') + (row.uncosted && !row.cost ? '' : money(row.cost)), 'num', { sum: 'money' }),
     soldProfit: column('Winst', row => row.profit, row => signed(row.profit), 'num', { sum: 'signed' }),
-    margin: column('Rendement', row => (row.cost ? row.profit / row.cost * 100 : null), row => (row.cost ? percent(row.profit / row.cost * 100) : money(null)), 'num'),
+    margin: column('Rendement', row => (row.cost ? row.profit / row.cost * 100 : null), row => (row.cost ? signedPercent(row.profit / row.cost * 100) : money(null)), 'num'),
     // stock
     pick: column('<input type="checkbox" id="v2CostAll" aria-label="Alles in deze lijst kiezen">', null, item => `<input type="checkbox" data-cost-pick="${esc(item.id)}" aria-label="${esc(item.name)} kiezen" ${costing.picked.has(item.id) ? 'checked' : ''}>`, 'pick'),
     name: column('Product', item => item.name, cardCell),
@@ -223,6 +236,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     monthBalance: column('Saldo', row => row.balance, row => `<strong>${signed(row.balance)}</strong>`, 'num', { sum: 'signed' }),
     monthNet: column('Winst op verkopen', row => row.net, row => signed(row.net), 'num', { sum: 'signed' }),
   };
+  const EXPLAINED = { soldProfit: 'cardProfit', margin: 'yield', trend: 'trend', difference: 'difference', value: 'value', profit: 'stockProfit', orderFees: 'fees', net: 'orderNet', counted: 'counted', monthOther: 'other', monthBalance: 'saldo', monthNet: 'net' };
   const STOCK_KEYS = ['pick', 'name', 'set', 'language', 'condition', 'quantity', 'costInput', 'tied', 'price', 'low', 'trend', 'difference', 'value', 'profit', 'age', 'market'];
   const CALCULATED = ['transactions', 'trades', 'grading'];
   const asText = amount => amount.toFixed(2).replace('.', ',');
@@ -249,7 +263,8 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     const header = keys.map(key => {
       const { label, read: sortable, cls } = COLUMNS[key];
       const active = key === order.key;
-      return `<th class="${cls}" ${active ? `aria-sort="${order.desc ? 'descending' : 'ascending'}"` : ''}>${sortable ? `<button type="button" data-sort="${key}">${label}${active ? (order.desc ? ' ↓' : ' ↑') : ''}</button>` : `<span>${label}</span>`}</th>`;
+      const about = EXPLAINED[key];
+      return `<th class="${cls} ${about ? 'about' : ''}" ${active ? `aria-sort="${order.desc ? 'descending' : 'ascending'}"` : ''}>${sortable ? `<button type="button" data-sort="${key}">${label}${active ? (order.desc ? ' ↓' : ' ↑') : ''}</button>` : `<span>${label}</span>`}${about ? info(about) : ''}</th>`;
     }).join('');
     const body = sorted.slice(0, ui.limit).map(row => `<tr ${attrs(row)}>${keys.map(key => `<td class="${COLUMNS[key].cls}">${COLUMNS[key].html(row)}</td>`).join('')}</tr>`).join('');
     return `<div class="v2-table-wrap"><table class="v2-table" data-list="${list}"><thead><tr>${header}</tr></thead><tbody>${body}</tbody>${foot && rows.length > 1 ? `<tfoot><tr>${footCells(rows, keys)}</tr></tfoot>` : ''}</table></div>${moreButton(sorted.length)}`;
@@ -307,7 +322,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const value = values[index];
       const row = rows[index];
       const facts = [['Verkocht', row.sold], ['Ingekocht', -row.bought], ['Kosten en overig', row.other], ['Saldo', row.balance], ['Winst op verkopen', row.net]];
-      return `<button type="button" data-do="month" data-value="${month}" aria-label="${esc(`${monthName(month)}: ${label.toLowerCase()} ${fmtMoney(value)}`)}"><span class="plot"><i class="${value < 0 ? 'down' : 'up'}" style="height:${share(value)}"><b>${Math.round(value).toLocaleString('nl-NL').replace('-', '−')}</b></i></span><span class="month">${esc(monthName(month, { month: 'short' }))}${index && !month.endsWith('-01') ? '' : ` ’${month.slice(2, 4)}`}</span><span class="tip"><strong>${esc(monthName(month, { month: 'long', year: 'numeric' }))}</strong>${facts.map(([name, amount]) => `<span>${name}<em>${esc(fmtMoney(amount || 0))}</em></span>`).join('')}</span></button>`;
+      return `<button type="button" data-do="month" data-value="${month}" aria-label="${esc(`${monthName(month)}: ${label.toLowerCase()} ${fmtMoney(value)}`)}"><span class="plot"><i class="${value < 0 ? 'down' : 'up'}" style="height:${share(value)}"><b>${Math.round(value).toLocaleString('nl-NL').replace('-', '−')}</b></i></span><span class="month">${esc(monthName(month, { month: 'short' }))}${index && !month.endsWith('-01') ? '' : ` ’${month.slice(2, 4)}`}</span><span class="tip"><strong>${esc(monthName(month, { month: 'long', year: 'numeric' }))}</strong>${facts.map(([name, amount]) => `<span>${name}<em>${name === 'Verkocht' ? money(amount) : signed(amount || 0)}</em></span>`).join('')}</span></button>`;
     }).join('')}</div>`;
   }
   const soldIn = result => result.rows.filter(isProduct).reduce((sum, row) => sum + row.revenue - row.traded, 0);
@@ -374,7 +389,10 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const away = data.grading.submissions.filter(submission => ['sent', 'grading', 'graded'].includes(submission.stage));
       const ship = stage('ship');
       const transit = stage('transit');
-      const tile = (label, value, note, action, target, kind = '') => `<button type="button" class="v2-tile ${kind}" data-do="${action}" data-value="${target}"><span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small></button>`;
+      const box = (body, action, target, kind = '') => `<button type="button" class="v2-tile ${kind}" data-do="${action}" data-value="${target}">${body}</button>`;
+      const tile = (label, value, note, action, target, kind = '') => box(`<span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small>`, action, target, kind);
+      // The explanation is a button of its own, so it stands beside the tile and not in it.
+      const explained = (about, html, wide = '') => `<div class="v2-tilebox ${wide}">${html}${info(about)}</div>`;
       const overdue = data.grading.submissions.filter(submission => submission.overdue).length;
       const unbooked = data.grading.submissions.filter(submission => submission.cost && !submission.costBooked).length;
       const worth = list => esc(fmtMoney(list.reduce((sum, order) => sum + order.result.articles, 0)));
@@ -396,41 +414,51 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       ];
       const problems = [data.mail.error && `Outlook: ${data.mail.error}`, data.prices.error && `Cardmarket-prijzen: ${data.prices.error}`].filter(Boolean);
       const block = (label, body, action = '') => `<section class="v2-block"><header><h2>${label}</h2>${action}</header>${body}</section>`;
-      const none = text => `<p class="v2-note">${text}</p>`;
-      const keys = ['orderId', 'orderDate', 'products', 'articles', 'postage', 'net'];
+      const keys = ['orderId', 'orderDate', 'products', 'articles', 'net'];
+      const SHOWN = 6;
+      const line = order => `<tr data-open="${esc(order.key)}"><td><button type="button" class="name" data-do="order" data-value="${esc(order.key)}">${order.id ? `#${esc(order.id)}` : 'Zonder nummer'}</button></td><td class="what"><span title="${esc(orderCards(order))}">${esc(orderCards(order))}</span></td><td class="dim">${esc(shortDay(order.shippedAt || order.date))}</td><td class="num">${noPostage(order) ? '<span class="v2-tag warn" title="Portokosten niet ingevuld: klik op de order">porto?</span> ' : ''}${money(order.result.articles)}</td><td class="num">${stageOf(order) === 'ship' ? button('Verzonden', 'order-shipped', 'small', order.key) : ''}</td></tr>`;
+      const group = (label, list, name, action = '') => `<tbody><tr class="group"><td colspan="3">${label} <span class="dim">${list.length ? `${list.length}, ${worth(list)}` : 'niets'}</span></td><td colspan="2" class="num">${action}</td></tr>${list.slice(0, SHOWN).map(line).join('')}${list.length > SHOWN ? `<tr><td colspan="5">${button(`Nog ${list.length - SHOWN} bekijken`, 'todo', 'small quiet', `orders:${name}`)}</td></tr>` : ''}</tbody>`;
       const now = monthName(today().slice(0, 7), { month: 'long' });
+      const last = periodRange('last');
+      const lastName = monthName(last.from.slice(0, 7), { month: 'long' });
       const previous = resultFor('last');
-      const before = monthName(periodRange('last').from.slice(0, 7), { month: 'short' });
-      const than = value => `${before}: ${esc(fmtMoney(value || 0))}`;
+      const than = (value, before, options) => `${change(value, before, options)} <span class="than">${lastName}: ${esc(fmtMoney(before || 0))}</span>`;
+      const earlier = resultFor({ to: last.to }).balance;
+      // The stock at the end of last month, once the app has been keeping it that long.
+      const then = (data.history || []).filter(point => point.date >= last.from && point.date <= last.to).at(-1);
+      const since = (key, options) => (then ? `<small>${change(summary[key], then[key], options)} <span class="than">sinds ${esc(shortDay(then.date))}</span></small>` : '');
+      const both = items.filter(item => item.value !== null && item.price > 0);
+      const asked = both.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      const gap = both.reduce((sum, item) => sum + item.value * item.quantity, 0) - asked;
+      const spent = items.filter(item => item.value !== null && item.unitCost !== null).reduce((sum, item) => sum + item.unitCost * item.quantity, 0);
+      const versus = (amount, base) => `<span class="v2-delta ${amount < 0 ? 'neg' : amount > 0 ? 'pos' : ''}">${esc(fmtMoney(Math.abs(amount)))} ${amount < 0 ? 'lager' : 'hoger'}${base ? ` (${percent(amount / base * 100)})` : ''}</span>`;
       const months = all.months.slice(-12);
       return `${head('Overzicht', data.prices.date ? `Trendprijzen van ${esc(fmtDate(data.prices.date))}` : 'Er zijn nog geen trendprijzen opgehaald', button('Mail nu ophalen', 'sync') + button('Transactie invoeren', 'new-transaction', 'primary'))}
         ${problems.map(problem => `<p class="v2-error">${esc(problem)}</p>`).join('')}
         <div class="v2-tiles main">
-          ${tile('Saldo totaal', esc(fmtMoney(all.balance || 0)), openTabs().length > 1 ? `alleen ${esc(mainTab().name)}` : 'alles in min alles uit', 'month', 'all', 'hero')}
-          ${tile(`Saldo ${now}`, signed(month.balance), than(previous.balance), 'month', 'month')}
-          ${tile(`Winst op verkopen ${now}`, signed(month.net), than(previous.net), 'month', 'month')}
-          ${tile(`Verkocht ${now}`, money(soldIn(month)), than(soldIn(previous)), 'month', 'month')}
-          ${tile(`Ingekocht ${now}`, money(boughtIn(month)), than(boughtIn(previous)), 'month', 'month')}
+          ${explained('saldo', tile(`Saldo totaal${openTabs().length > 1 ? ` ${esc(mainTab().name)}` : ''}`, signed(all.balance), `${change(all.balance, earlier)} <span class="than">sinds eind ${lastName}</span>`, 'month', 'all', 'hero'))}
+          ${explained('compare', tile(`Saldo ${now}`, signed(month.balance), than(month.balance, previous.balance), 'month', 'month'))}
+          ${explained('net', tile(`Winst op verkopen ${now}`, signed(month.net), than(month.net, previous.net), 'month', 'month'))}
+          ${explained('sold', tile(`Verkocht ${now}`, money(soldIn(month)), than(soldIn(month), soldIn(previous)), 'month', 'month'))}
+          ${explained('bought', tile(`Ingekocht ${now}`, money(boughtIn(month)), than(boughtIn(month), boughtIn(previous), { plain: true }), 'month', 'month'))}
         </div>
         <div class="v2-tiles">
-          ${tile('Voorraad', plural(summary.count, 'stuk', 'stuks'), plural(items.length, 'product', 'producten'), 'todo', 'stock:all')}
-          ${tile('Ingekocht voor', money(summary.cost), summary.uncosted ? `${summary.uncosted} onbekend` : 'wat er nu ligt', 'todo', 'stock:all')}
-          ${tile('Waard volgens trend', money(summary.value), `${summary.unrealized > 0 ? '+' : ''}${esc(fmtMoney(summary.unrealized || 0))} t.o.v. inkoop`, 'todo', 'stock:all')}
-          ${tile('Te koop voor', money(summary.asking), 'totaal van je vraagprijzen', 'todo', 'stock:all')}
+          ${tile('Voorraad', plural(summary.count, 'stuk', 'stuks'), `${plural(items.length, 'product', 'producten')}</small>${since('count', { plain: true, format: String })}<small>`, 'todo', 'stock:all')}
+          ${explained('stockCost', tile('Ingekocht voor', money(summary.cost), `${spent ? `trend ${versus(summary.unrealized, spent)}` : ''}${summary.uncosted ? ` · ${summary.uncosted} onbekend` : ''}</small>${since('cost', { plain: true })}<small>`, 'todo', 'stock:all'))}
+          ${explained('asking', box(`<span class="pair"><span>Te koop voor<strong>${money(summary.asking)}</strong>${since('asking')}</span><span>Waard volgens trend<strong>${money(summary.value)}</strong>${since('value')}</span></span><small>${Math.abs(gap) >= 0.01 ? `Trend ligt ${versus(gap, asked)} dan je vraagprijzen` : both.length ? 'Trend is gelijk aan je vraagprijzen' : 'Nog niets om te vergelijken'}</small>`, 'todo', 'stock:all'), 'wide')}
           ${tile('Bij de grader', plural(away.reduce((total, submission) => total + submission.pieces, 0), 'kaart', 'kaarten'), plural(away.length, 'inzending', 'inzendingen'), 'go', 'grading')}
         </div>
         <h2 class="v2-heading">Wacht op jou</h2>
         <div class="v2-tiles counts">${waiting.map(([total, label, note, target, filter, urgent]) => tile(label, total, note, 'todo', `${target}:${filter}`, total ? urgent ? 'urgent' : '' : 'done')).join('')}</div>
         <div class="v2-split even">
-          ${block('Saldo per maand', columns(months, 'balance', 'Saldo'), button('Als tabel', 'month', 'small', 'all'))}
-          ${block('Winst op verkopen per maand', columns(months, 'net', 'Winst op verkopen'), button('Als tabel', 'month', 'small', 'all'))}
+          ${block(`Saldo per maand ${info('saldo')}`, columns(months, 'balance', 'Saldo'), button('Als tabel', 'month', 'small', 'all'))}
+          ${block(`Winst op verkopen per maand ${info('net')}`, columns(months, 'net', 'Winst op verkopen'), button('Als tabel', 'month', 'small', 'all'))}
         </div>
         <div class="v2-split even"><div>
           ${handle.length ? block('Te controleren', orderTable('te-controleren', handle, keys)) : ''}
-          ${block('Te verzenden', ship.length ? orderTable('te-verzenden', ship, [...keys, 'shipIt']) : none('Alles is verzonden.'), ship.length > 1 ? button('Alles verzonden', 'orders-shipped', 'small') : '')}
+          ${block('Bestellingen', `<table class="v2-table v2-mini">${group('Te verzenden', ship, 'ship', ship.length > 1 ? button('Alles verzonden', 'orders-shipped', 'small') : '')}${group('Onderweg', transit, 'transit')}</table>`)}
         </div><div>
           ${block('Voorraad naar prijs', items.length ? priceBands(items) : noStock())}
-          ${block('Onderweg', transit.length ? orderTable('onderweg', transit, keys) : none('Er is niets onderweg.'))}
         </div></div>`;
     },
 
@@ -445,7 +473,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const unknown = rows.filter(row => row.uncosted);
       return `${head('Per kaart', '', rows.length ? exportButton('verkochte-kaarten') : '')}
         <div class="v2-actions">${searchField('v2CardSearch', ui.cardSearch, 'Zoek een verkochte kaart')}${periodBar()}</div>
-        ${figures([['Ingekocht in deze periode', money(resultFor(ui.period, chosenTab()).invested)], ['Met verlies verkocht', loss.length, loss.length ? esc(fmtMoney(loss.reduce((sum, row) => sum + row.profit, 0))) : ''], ['Inkoop onbekend', unknown.length, unknown.length ? `${esc(fmtMoney(unknown.reduce((sum, row) => sum + row.revenue, 0)))} omzet` : '']])}
+        ${figures([[`Ingekocht in deze periode ${info('bought')}`, money(resultFor(ui.period, chosenTab()).invested)], ['Met verlies verkocht', loss.length, loss.length ? signed(loss.reduce((sum, row) => sum + row.profit, 0)) : ''], ['Inkoop onbekend', unknown.length, unknown.length ? `${esc(fmtMoney(unknown.reduce((sum, row) => sum + row.revenue, 0)))} omzet` : '']])}
         ${rows.length ? listTable('verkochte-kaarten', rows, ['soldCard', 'soldGrade', 'soldLast', 'soldQty', 'revenue', 'soldCost', 'soldProfit', 'margin'], { sort: 'soldProfit' }) : empty(words.length ? 'Niets gevonden' : 'Niets verkocht in deze periode', words.length ? 'Pas je zoekopdracht aan.' : 'Kies hierboven een andere periode.')}`;
     },
 
@@ -511,7 +539,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const sub = mail.connected && mail.folderId ? `Map “${esc(mail.folderName)}”, laatst gekeken ${esc(when(mail.lastSync))}` : 'Outlook is nog niet gekoppeld';
       return `${head('Orders', sub, `${orders.length ? exportButton('orders') : ''}${button('Mail toevoegen', 'add-order')}${mail.connected && mail.folderId ? button('Nu ophalen', 'sync', 'primary') : button('Outlook koppelen', 'go', 'primary', 'connections')}`)}
         ${mail.error ? `<p class="v2-error">${esc(mail.error)}</p>` : ''}
-        ${figures([['Verkocht deze maand', plural(month.length, 'order', 'orders'), esc(fmtMoney(total(month, result => result.articles)))], ['Netto', signed(total(month, result => result.net)), unknown ? `${unknown} zonder inkoop` : ''], ['Verzending min porto', signed(total(month, result => result.surplus))], ['Commissie', money(total(month, result => result.commission))], ['Nog niet meegeteld', money(total(data.orders.filter(order => order.status === 'open'), result => result.articles))]])}
+        ${figures([['Verkocht deze maand', plural(month.length, 'order', 'orders'), esc(fmtMoney(total(month, result => result.articles)))], [`Netto ${info('orderNet')}`, signed(total(month, result => result.net)), unknown ? `${unknown} zonder inkoop` : ''], [`Verzending min porto ${info('surplus')}`, signed(total(month, result => result.surplus))], [`Commissie ${info('commission')}`, money(-total(month, result => result.commission))], [`Nog niet meegeteld ${info('counted')}`, money(total(data.orders.filter(order => order.status === 'open'), result => result.articles))]])}
         <div class="v2-actions">${searchField('v2OrderSearch', ui.orderSearch, 'Zoek op nummer, kaart of koper')}${[['review', 'Te controleren'], ...Object.entries(STAGE).map(([stage, [label]]) => [stage, label]), ['postage', 'Porto ontbreekt'], ['ignored', 'Genegeerd'], ['all', 'Alles']].map(([key, label]) => chip(`${label} <span class="n">${within(key).length}</span>`, 'orders', key, ui.orders === key)).join('')}${ui.orders === 'ship' && orders.length > 1 && !words.length ? button(`Alle ${orders.length} verzonden`, 'orders-shipped', 'primary') : ''}</div>
         ${orders.length ? orderTable('orders', orders) : empty(words.length ? 'Niets gevonden' : ui.orders === 'review' ? 'Niets te controleren' : 'Geen orders', words.length ? 'Pas je zoekopdracht aan.' : ui.orders === 'review' ? 'Orders die niet volledig herkend worden, komen hier te staan.' : 'Er zijn geen orders met deze status.')}`;
     },
@@ -520,7 +548,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       const result = resultFor(ui.period, chosenTab());
       const { shipping, unassigned } = result;
       const uncosted = result.rows.reduce((total, row) => total + row.uncostedRevenue, 0);
-      const line = row => `<tr><td>${CATEGORY_LABELS[row.category]}</td><td class="num">${isProduct(row) ? row.sold : ''}</td><td class="num">${money(row.revenue)}</td><td class="num">${money(row.cost)}</td><td class="num">${signed(row.result)}</td><td class="num">${row.revenue > 0 && isProduct(row) ? `${Math.round(row.result / row.revenue * 100)}%` : ''}</td><td class="num">${row.stock ? money(row.purchases) : ''}</td></tr>`;
+      const line = row => `<tr><td>${CATEGORY_LABELS[row.category]}</td><td class="num">${isProduct(row) ? row.sold : ''}</td><td class="num">${money(row.revenue)}</td><td class="num">${money(row.cost)}</td><td class="num">${signed(row.result)}</td><td class="num">${row.revenue > 0 && isProduct(row) ? signedPercent(row.result / row.revenue * 100) : ''}</td><td class="num">${row.stock ? money(row.purchases) : ''}</td></tr>`;
       const used = result.rows.filter(row => row.entries);
       listings.categorieen = { head: ['Categorie', 'Aantal verkocht', 'Opbrengst', 'Inkoop of kosten', 'Resultaat', 'Ingekocht'], rows: used.map(row => [CATEGORY_LABELS[row.category], isProduct(row) ? row.sold : null, row.revenue, row.cost, row.result, row.stock ? row.purchases : null]) };
       const block = (label, body, action = '') => `<section class="v2-block"><header><h2>${label}</h2>${action}</header>${body}</section>`;
@@ -533,15 +561,15 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       return `${head('Resultaat', '')}
         <div class="v2-actions">${periodBar()}</div>
         ${unassigned.count ? `<p class="v2-alert"><span>${plural(unassigned.count, 'transactie telt', 'transacties tellen')} nog niet mee omdat de categorie onbekend is (${esc(fmtMoney(unassigned.sold))} verkocht, ${esc(fmtMoney(unassigned.bought))} gekocht).</span>${button('Nu indelen', 'todo', 'small', 'sortFilter:open')}</p>` : ''}
-        ${figures([['Saldo', signed(result.balance)], ['Winst op verkopen', signed(result.net)], ['Omzet uit producten', money(result.revenue), uncosted ? `${esc(fmtMoney(uncosted))} zonder bekende inkoop` : ''], ['Ingekocht voor voorraad', money(result.invested)]])}
+        ${figures([[`Saldo ${info('saldo')}`, signed(result.balance)], [`Winst op verkopen ${info('net')}`, signed(result.net)], ['Omzet uit producten', money(result.revenue), uncosted ? `${esc(fmtMoney(uncosted))} zonder bekende inkoop` : ''], [`Ingekocht voor voorraad ${info('bought')}`, money(result.invested)]])}
         <div class="v2-split even"><div>
-          ${block(`Per categorie, ${esc(period.toLowerCase())}`, `<div class="v2-table-wrap"><table class="v2-table"><thead><tr>${['Categorie', 'Verkocht', 'Opbrengst', 'Inkoop/kosten', 'Resultaat', 'Marge', 'Ingekocht'].map((label, index) => `<th class="${index ? 'num' : ''}"><span>${label}</span></th>`).join('')}</tr></thead><tbody>${used.map(line).join('')}</tbody><tfoot><tr><td colspan="4">Winst op verkopen</td><td class="num">${signed(result.net)}</td><td></td><td></td></tr><tr><td colspan="4">${stockLabel(result)}</td><td class="num">${signed(result.stockChange)}</td><td></td><td></td></tr><tr><td colspan="4">Saldo</td><td class="num">${signed(result.balance)}</td><td></td><td></td></tr></tfoot></table></div>`, exportButton('categorieen'))}
+          ${block(`Per categorie, ${esc(period.toLowerCase())}`, `<div class="v2-table-wrap"><table class="v2-table"><thead><tr>${['Categorie', 'Verkocht', 'Opbrengst', 'Inkoop/kosten', 'Resultaat', `Marge ${info('margin')}`, 'Ingekocht'].map((label, index) => `<th class="${index ? 'num' : ''}"><span>${label}</span></th>`).join('')}</tr></thead><tbody>${used.map(line).join('')}</tbody><tfoot><tr><td colspan="4">Winst op verkopen</td><td class="num">${signed(result.net)}</td><td></td><td></td></tr><tr><td colspan="4">${stockLabel(result)} ${info('stockChange')}</td><td class="num">${signed(result.stockChange)}</td><td></td><td></td></tr><tr><td colspan="4">Saldo</td><td class="num">${signed(result.balance)}</td><td></td><td></td></tr></tfoot></table></div>`, exportButton('categorieen'))}
           ${result.sealedTypes.length ? block('Sealed per soort', small(result.sealedTypes.map(type => [`${SEALED_LABELS[type.type]} <span class="dim">${type.sold}x</span>`, signed(type.result)]))) : ''}
-          ${shipping.orders ? block('Uit je Cardmarket-orders', small([[`Verzending betaald door kopers <span class="dim">${shipping.orders} orders</span>`, money(shipping.income)], ['Werkelijke porto', money(-shipping.postage)], ['Overschot', signed(shipping.income - shipping.postage)], ['Commissie', signed(-shipping.commission)]]) + (packaging ? `<p class="v2-note">${packaging}</p>` : '')) : ''}
+          ${shipping.orders ? block('Uit je Cardmarket-orders', small([[`Verzending betaald door kopers <span class="dim">${shipping.orders} orders</span>`, money(shipping.income)], ['Werkelijke porto', money(-shipping.postage)], [`Overschot ${info('surplus')}`, signed(shipping.income - shipping.postage)], [`Commissie ${info('commission')}`, signed(-shipping.commission)]]) + (packaging ? `<p class="v2-note">${packaging}</p>` : '')) : ''}
         </div><div>
           ${block('Per maand', monthTable('maanden', resultFor('all', chosenTab()).months) + monthNote, exportButton('maanden'))}
           ${tabTable()}
-          <section class="v2-block"><header><h2>Saldo en winst op verkopen</h2></header><p class="v2-legend"><span><i class="in"></i><i class="out"></i>Saldo</span><span><i></i>Winst op verkopen</span></p><div class="v2-chart"><canvas id="v2Months" role="img" aria-label="Saldo en winst op verkopen per maand"></canvas></div></section>
+          <section class="v2-block"><header><h2>Saldo en winst op verkopen ${info('saldo')}</h2></header><p class="v2-legend"><span><i class="in"></i><i class="out"></i>Saldo</span><span><i></i>Winst op verkopen</span></p><div class="v2-chart"><canvas id="v2Months" role="img" aria-label="Saldo en winst op verkopen per maand"></canvas></div></section>
         </div></div>`;
     },
 
@@ -779,7 +807,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
     const manual = item.source === 'manual';
     openDialog(`<form data-form="item" data-id="${esc(id)}">${title(esc(item.name), esc([attributes(item), item.comment].filter(Boolean).join(' · ')))}
       <div>${media(item.name)}</div>
-      ${figures([[item.trendCorrected ? 'Gemiddelde 30 dagen' : 'Trend', money(item.trend)], ['Laagste', money(item.low)], ['Vraagprijs', money(item.price)], ['Winst', signed(profitOf(item))]])}
+      ${figures([[`${item.trendCorrected ? 'Gemiddelde 30 dagen' : 'Trend'} ${info('trend')}`, money(item.trend)], ['Laagste', money(item.low)], ['Vraagprijs', money(item.price)], [`Winst ${info('stockProfit')}`, signed(profitOf(item))]])}
       <div id="v2ItemChart"></div>
       <div class="v2-fields">${manual ? `${field('Naam', input('name', item.name, 'required'))}${field('Aantal', input('quantity', item.quantity, 'type="number" min="0" step="1" required'))}${field('Vraagprijs (€)', euro('price', item.price))}${languageField(item.language)}` : ''}
         ${kindField(item)}
@@ -832,7 +860,7 @@ export function createV2({ root, esc, money: fmtMoney, date: fmtDate, thumb, med
       ${stageOf(order) && order.lines.some(asksCost) ? `<div class="v2-fields">${order.lines.map((line, index) => (asksCost(line) ? field(`Inkoop per stuk: ${esc(orderLineName(line))} (€)`, euro(`cost${index}`, line.manualCost), order.status === 'existing' ? 'Geldt alleen voor deze order. Voer een betaalde aankoop in bij Transacties, dan telt hij ook mee in je resultaat' : '') : '')).join('')}</div>` : ''}
       ${noPostage(order) ? '<p class="v2-alert">Je hebt nog geen portokosten genoteerd. Het nettobedrag is nu een schatting.</p>' : ''}
       <div class="v2-fields">${field('Verzending betaald door koper (€)', euro('shipping', order.shipping))}${field('Werkelijke portokosten (€)', euro('shippingCost', order.shippingCost, `placeholder="${result.shippingCost}"`), 'Leeg: geschat op je vorige order, anders gelijk aan de verzending')}${field('Commissie (€)', euro('commission', order.commission, `placeholder="${result.commission}"`), result.commissionEstimated ? 'Geschat, stond niet in de mail' : '')}${field('Verpakking (€)', euro('packagingCost', order.packagingCost, `placeholder="${result.packaging}"`))}</div>
-      <ul class="v2-list">${row('Uitbetaling na kosten', money(result.payout))}${row('Inkoop', money(result.cost))}${row('Nettowinst', signed(result.net))}</ul>
+      <ul class="v2-list">${row('Uitbetaling na kosten', money(result.payout))}${row('Inkoop', money(result.cost))}${row(`Nettowinst ${info('orderNet')}`, signed(result.net))}</ul>
       <div id="v2Raw"></div>
       <footer>${review ? button('Negeren', 'order-ignore', 'left', key) + button('Staat al in transacties', 'order-existing', '', key) : ''}${['open', 'booked'].includes(order.status) ? button(order.status === 'open' ? 'Order terugdraaien' : 'Boeking terugdraaien', 'order-undo', 'danger left', key) : ''}${['ignored', 'undone'].includes(order.status) ? button('Opnieuw controleren', 'order-restore', 'left', key) : ''}${order.hasText ? button('Mail bekijken', 'order-text', '', key) : ''}${order.id ? `<a class="v2-btn" href="https://www.cardmarket.com/en/Pokemon/Orders/${esc(order.id)}" target="_blank" rel="noopener">Cardmarket</a>` : ''}<button class="v2-btn ${review ? '' : 'primary'}" value="save">Opslaan</button>${review ? '<button class="v2-btn primary" value="book">Goedkeuren</button>' : ''}</footer></form>`);
   }

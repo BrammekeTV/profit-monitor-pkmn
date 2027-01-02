@@ -8,6 +8,8 @@ const CERT = { PSA: cert => `https://www.psacard.com/cert/${cert}`, CGC: cert =>
 
 const HEAD = ['Kaart', 'Cijfer', 'Certificaat', 'Aantal', 'Inkoop p.st.', 'Grading p.st.', 'Waarde p.st.', 'Resultaat', 'Status'];
 
+import { info } from './terms.mjs';
+
 export function createGrading({ esc, money, signed, plural, fmtMoney, fmtDate, thumb, input, euro, field, head, button, figures, exportButton, listing, title, openDialog, closeDialog, act, confirmed, notify, today, getData }) {
   const find = id => getData().grading.submissions.find(submission => submission.id === id);
   const typed = value => (value === '' || value === undefined ? null : Number(value));
@@ -49,7 +51,7 @@ export function createGrading({ esc, money, signed, plural, fmtMoney, fmtDate, t
     const valued = cards.filter(card => card.result !== null);
     listing('grading', ['Inzending', 'Grader', 'Service', 'Status', 'Verzonden', 'Terug', ...HEAD.slice(0, 8)], submissions.flatMap(row => row.cards.map(card => [row.code, row.company, row.service, STAGE_LABELS[row.stage], row.sentAt, row.returnedAt, card.name, card.grade ? formatGrade(row.company, card.grade) : '', card.cert, card.quantity, card.unitCost, row.share, card.value, card.result])));
     return `${head('Grading', '', (submissions.length ? exportButton('grading') : '') + button('Nieuwe inzending', 'grading-add', 'primary'))}
-      ${figures([['Nu onderweg', plural(sum(away, row => row.pieces), 'kaart', 'kaarten'), away.length ? `${esc(fmtMoney(sum(away, row => row.purchase + row.cost)))} aan inkoop en grading` : ''], ['Betaalde gradingkosten', money(paid)], ['Gemiddeld cijfer', pieces ? average.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) : '<span class="dim">–</span>', pieces ? `${tens} van ${pieces} een 10` : ''], ['Resultaat op gegradeerd', valued.length ? signed(sum(valued, card => card.result)) : money(null)]])}
+      ${figures([['Nu onderweg', plural(sum(away, row => row.pieces), 'kaart', 'kaarten'), away.length ? `${esc(fmtMoney(sum(away, row => row.purchase + row.cost)))} aan inkoop en grading` : ''], ['Betaalde gradingkosten', money(paid)], ['Gemiddeld cijfer', pieces ? average.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) : '<span class="dim">–</span>', pieces ? `${tens} van ${pieces} een 10` : ''], [`Resultaat op gegradeerd ${info('graded')}`, valued.length ? signed(sum(valued, card => card.result)) : money(null)]])}
       ${loose.length ? `<p class="v2-alert"><span>${loose.length === 1 ? `Je betaling “${esc(loose[0].description)}” van ${esc(fmtMoney(loose[0].amount))} hoort` : `${loose.length} gradingbetalingen (${esc(fmtMoney(sum(loose, row => row.amount)))}) horen`} nog niet bij een inzending. De kosten tellen al wel mee.</span>${button('Inzending maken', 'grading-add', 'small', loose[0].id)}</p>` : ''}
       ${submissions.length ? submissions.map(panel).join('') : `<div class="v2-panel v2-empty"><h2>Nog geen inzendingen</h2><p>Zet hier de kaarten neer die je laat graden. Koppel je ze aan een aankoop, dan gaat de inkoopprijs vanzelf mee naar de slab.</p>${button('Eerste inzending toevoegen', 'grading-add', 'primary')}</div>`}`;
   }
