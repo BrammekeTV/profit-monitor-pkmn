@@ -252,6 +252,38 @@ export function computeResult(transactions, { rules = {}, orders = [], trades = 
   };
 }
 
+// Where the money went, largest first. Anything under "other" that is a real
+// part of the total gets its own line. Moving money between tabs or periods
+// ("Overdracht vorige winst") is no cost and stays out.
+const TRANSFER = /\boverdra(cht|ge?n?)\b/i;
+const OWN_LINE = { share: 0.01, most: 5 };
+export function spendingOverview(transactions, rules = {}) {
+  const buys = productRecords(transactions, rules)
+    .filter(record => record.type === TYPE_BUY && record.amount && !(['other', ''].includes(record.category) && TRANSFER.test(record.name)));
+  const total = sum(buys, record => Math.abs(record.amount));
+  const gather = (list, read) => {
+    const groups = new Map();
+    for (const record of list) {
+      const { key, label } = read(record);
+      if (!groups.has(key)) groups.set(key, { key, label, total: 0, months: {} });
+      const group = groups.get(key);
+      const month = record.date.slice(0, 7);
+      group.total = roundMoney(group.total + Math.abs(record.amount));
+      group.months[month] = roundMoney((group.months[month] || 0) + Math.abs(record.amount));
+    }
+    return [...groups.values()].sort((a, b) => b.total - a.total);
+  };
+  const own = new Set(gather(buys.filter(record => record.category === 'other'), record => ({ key: productKey(record.name) }))
+    .filter(group => group.key && group.total >= total * OWN_LINE.share).slice(0, OWN_LINE.most).map(group => group.key));
+  // Postage above what the buyer paid is booked as a negative surplus.
+  const rows = gather(buys, record => {
+    if (record.category === 'other' && own.has(productKey(record.name))) return { key: `other:${productKey(record.name)}`, label: record.name };
+    const category = record.category === 'surplus' ? 'shipping' : record.category;
+    return { key: category || 'open', label: CATEGORY_LABELS[category] || 'Nog in te delen' };
+  });
+  return { total, rows: rows.map(row => ({ ...row, share: total ? row.total / total : 0 })) };
+}
+
 // Packaging per order: what was spent on it, divided by the orders it went to,
 // over at most the last year. Too few orders would give a silly amount.
 export const MIN_PACKAGING_ORDERS = 10;

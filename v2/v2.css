@@ -111,7 +111,8 @@ textarea.v2-input { min-height: 150px; resize: vertical; }
 
 /* The overview: one headline figure, the month, the stock, and what waits. Every tile opens its page. */
 .v2-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
-.v2-tiles.counts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.v2-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .v2-waiting h2 { margin: 0 6px 0 0; font-size: 14px; font-weight: 600; }
+.v2-waiting b { margin-left: 3px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; } .v2-waiting .urgent { background: var(--graded-light); } .v2-waiting .done, .v2-waiting .done b { color: var(--muted); font-weight: 400; }
 .v2-tile { display: flex; flex-direction: column; min-width: 0; padding: 10px 14px; border: 1px solid var(--card-line); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .v2-tile:hover { border-color: var(--accent); }
 .v2-tile > span { color: var(--text2); }
@@ -119,8 +120,6 @@ textarea.v2-input { min-height: 150px; resize: vertical; }
 .v2-tile > small { color: var(--muted); font-size: 13px; }
 .v2-tiles.main strong { font-size: 27px; line-height: 1.4; }
 .v2-tile.hero { --green: #6AD3A0; --red: #FF9086; background: var(--hero); color: var(--hero-text); } .v2-tile.hero > :is(span, small) { color: var(--hero-note); }
-.v2-tile.urgent { background: var(--graded-light); } .v2-tile.urgent > :is(span, small) { color: var(--text2); }
-.v2-tile.done > strong { color: var(--muted); font-weight: 500; }
 /* A tile with an explanation beside it, and the one that compares two values. */
 .v2-tilebox { position: relative; display: grid; min-width: 0; } .v2-tilebox.wide { grid-column: span 2; }
 .v2-tilebox > .v2-info { position: absolute; top: 11px; right: 11px; } .v2-tilebox > .v2-tile > span:first-child { padding-right: 20px; }
@@ -133,10 +132,9 @@ textarea.v2-input { min-height: 150px; resize: vertical; }
 .v2-info:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--accent); }
 .v2-tip { position: fixed; inset: auto; width: max-content; max-width: min(300px, calc(100vw - 16px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text2); box-shadow: var(--shadow-md); font-size: 13px; line-height: 1.45; pointer-events: none; }
 .v2-tip strong { display: block; color: var(--text); font-weight: 600; }
-.v2 > .v2-heading { margin: 4px 0 -4px; }
 .v2-columns { display: flex; margin: 26px 12px 4px; }
 .v2-columns > button { position: relative; flex: 1 1 0; min-width: 0; max-width: 130px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
-.v2-columns .plot { position: relative; display: block; height: 150px; margin-bottom: 24px; background: linear-gradient(var(--chart-zero), var(--chart-zero)) 0 var(--zero) / 100% 1px no-repeat; }
+.v2-columns .plot { position: relative; display: block; height: 110px; margin-bottom: 24px; background: linear-gradient(var(--chart-zero), var(--chart-zero)) 0 var(--zero) / 100% 1px no-repeat; }
 .v2-columns .plot i { position: absolute; left: 50%; width: min(44px, 62%); min-height: 1px; transform: translateX(-50%); background: var(--chart-pos); }
 .v2-columns .up { bottom: calc(100% - var(--zero)); border-radius: 4px 4px 0 0; }
 .v2-columns .down { top: var(--zero); border-radius: 0 0 4px 4px; background: var(--chart-neg) !important; }
@@ -148,6 +146,7 @@ textarea.v2-input { min-height: 150px; resize: vertical; }
 .v2-columns > button:first-child .tip { left: 0; transform: none; } .v2-columns > button:last-child .tip { right: 0; left: auto; transform: none; }
 .v2-columns > button:is(:hover, :focus-visible) .tip { display: block; }
 .v2-columns .tip span { display: flex; justify-content: space-between; color: var(--text2); } .v2-columns .tip em { color: var(--text); font-style: normal; font-variant-numeric: tabular-nums; }
+.v2-share em { width: 34px; font-style: normal; text-align: right; font-variant-numeric: tabular-nums; } .v2-table.v2-spending td { height: 27px; padding-block: 0; }
 .v2-share { display: flex; align-items: center; gap: 8px; } .v2-share i { flex: 1; min-width: 60px; height: 8px; border-radius: 2px; background: var(--bg-muted); } .v2-share b { display: block; height: 100%; border-radius: 2px; background: var(--chart-plain); }
 
 /* Orders on the overview: one thin line each. */
@@ -180,9 +179,9 @@ textarea.v2-input { min-height: 150px; resize: vertical; }
 .v2-list li { border-top: 1px solid var(--line); }
 .v2-list li:first-child { border-top: 0; }
 .v2-list li.total { border-top: 1px solid var(--border-strong); font-weight: 600; }
-.v2-list button, .v2-list .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-.v2-list button { cursor: pointer; }
-.v2-list button:hover span:first-child { color: var(--accent); }
+.v2-list button:not(.v2-info), .v2-list .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.v2-list button:not(.v2-info) { cursor: pointer; }
+.v2-list button:not(.v2-info):hover span:first-child { color: var(--accent); }
 .v2-list strong { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v2-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 6px 8px 6px 12px; border-radius: var(--radius-md); background: var(--graded-light); }
 
@@ -316,8 +315,9 @@ body:not(.no-server) #settingsBtn { display: none; }
   .v2-head .v2-actions { margin-left: 0; }
   .v2-actions > .v2-search, .v2-search, .search-input, .v2-actions > select.v2-input { width: 100%; max-width: none; }
   .v2-figs { gap: 4px 20px; }
-  .v2-tiles, .v2-tiles.counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .v2-tile { padding: 8px 10px; } .v2-tiles strong, .v2-tiles.main strong { font-size: 18px; } .v2-tilebox:has(.hero), .v2-tilebox.wide { grid-column: 1 / -1; } .v2-tile.hero strong { font-size: 27px; }
+  .v2-waiting h2 { width: 100%; } .v2-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .v2-tile { padding: 8px 10px; } .v2-tiles strong, .v2-tiles.main strong { font-size: 18px; } .v2-tilebox:has(.hero), .v2-tilebox.wide { grid-column: 1 / -1; } .v2-tile.hero strong { font-size: 27px; }
   .v2-mini tr:not(.group) > td:is(:nth-child(1), :nth-child(3)):not([colspan]) { padding: 0; font-size: 0; } .v2-mini tr:not(.group) > td:first-child:not([colspan]) > * { display: none; } .v2-mini td { height: 38px; } .v2-table.v2-mini .group td:first-child { white-space: normal; } .v2-mini .what { padding-left: 12px; } .than { margin-left: 0; }
+  .v2-spending :is(thead th, tbody td):is(:nth-child(3), :nth-child(4)), .v2-spending tfoot td:is(:nth-child(2), :nth-child(3)) { display: none; } .v2-spending .v2-share i { display: none; }
   .v2-columns .tip { display: none !important; }
   .v2-input { font-size: 16px; }
   .v2-btn, .v2-chip { min-height: 40px; }

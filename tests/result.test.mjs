@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ensureAppState, computeProfitByCard } from '../profit-monitor-core.mjs';
-import { classifyItem, classifyTransaction, computeResult, inferSealedType, packagingPerOrder, productOverview, setProductCategory, tradeCosts } from '../result-core.mjs';
+import { classifyItem, classifyTransaction, computeResult, inferSealedType, packagingPerOrder, productOverview, setProductCategory, spendingOverview, tradeCosts } from '../result-core.mjs';
 import { csvText } from '../v2/csv.mjs';
 
 const buy = (description, amount, date, extra = {}) => ({ type: 'Gekocht', amount: -amount, description, date, ...extra });
@@ -147,4 +147,18 @@ test('the gain on a trade is kept apart from sales', () => {
   assert.equal(month.balance, 5);
   assert.equal(singles.revenue - singles.traded, 5);
   assert.equal(singles.traded, 17);
+});
+
+test('spending: every cost once, large other costs by name, moved money left out', () => {
+  const rules = setProductCategory({}, ['Tafelkosten', 'Extra ticket', 'Overdracht vorige winst'], 'other').productCategories;
+  const { total, rows } = spendingOverview([
+    buy('Mew ex (MEW 151)', 60, '2026-11-02'), buy('Mew ex (MEW 151)', 15, '2026-12-02'), sell('Mew ex (MEW 151)', 90, '2026-12-03'),
+    buy('100 toploaders', 10, '2026-12-01'), buy('Overschot Cardmarket', 1, '2026-12-04'), buy('Tafelkosten', 13.5, '2026-12-05'),
+    buy('Extra ticket', 0.5, '2026-12-05'), buy('Overdracht vorige winst', 500, '2026-12-06'),
+  ], rules);
+  assert.equal(total, 100);
+  assert.deepEqual(rows.map(row => [row.label, row.total, row.share]), [
+    ['Singles', 75, 0.75], ['Tafelkosten', 13.5, 0.135], ['Verpakkingsmateriaal', 10, 0.1], ['Verzendkosten', 1, 0.01], ['Overig', 0.5, 0.005],
+  ]);
+  assert.deepEqual(rows[0].months, { '2026-11': 60, '2026-12': 15 });
 });
